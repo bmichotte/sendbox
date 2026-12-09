@@ -10,6 +10,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use tokio::sync::broadcast;
 
+use crate::code;
 use crate::{
     AttachmentContent, CoreEvent, EmailFilter, EmailId, EmailSelection, EmailSummary, EmailView,
     Error, SenderTab,
@@ -22,31 +23,46 @@ const EVENT_BACKLOG: usize = 256;
 /// Each step brings the schema up one version, and `PRAGMA user_version`
 /// records how many have run. Append new steps; never edit one that may have
 /// run on someone's Inbox.
-const MIGRATIONS: &[&str] = &[
+const MIGRATIONS: &[Migration] = &[
     // 1: the Inbox as first Captured. Inboxes from before versioning are at
     // version 0 but already have this table.
-    "CREATE TABLE IF NOT EXISTS emails (
-        id                  INTEGER PRIMARY KEY AUTOINCREMENT,
-        received_at_ns      INTEGER NOT NULL,
-        envelope_sender     TEXT NOT NULL,
-        envelope_recipients TEXT NOT NULL,
-        subject             TEXT,
-        size                INTEGER NOT NULL,
-        raw_source          BLOB NOT NULL
-    );",
+    Migration::Sql(
+        "CREATE TABLE IF NOT EXISTS emails (
+            id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+            received_at_ns      INTEGER NOT NULL,
+            envelope_sender     TEXT NOT NULL,
+            envelope_recipients TEXT NOT NULL,
+            subject             TEXT,
+            size                INTEGER NOT NULL,
+            raw_source          BLOB NOT NULL
+        );",
+    ),
     // 2: header From and To for the Inbox list; Emails Captured earlier have none.
-    "ALTER TABLE emails ADD COLUMN from_address TEXT;
-     ALTER TABLE emails ADD COLUMN to_addresses TEXT NOT NULL DEFAULT '';",
+    Migration::Sql(
+        "ALTER TABLE emails ADD COLUMN from_address TEXT;
+         ALTER TABLE emails ADD COLUMN to_addresses TEXT NOT NULL DEFAULT '';",
+    ),
     // 3: read state, and header Cc for the `to` filter. Emails Captured
     // earlier are Unread and have no Cc (their envelope still has every
     // recipient).
-    "ALTER TABLE emails ADD COLUMN read INTEGER NOT NULL DEFAULT 0;
-     ALTER TABLE emails ADD COLUMN cc_addresses TEXT NOT NULL DEFAULT '';",
+    Migration::Sql(
+        "ALTER TABLE emails ADD COLUMN read INTEGER NOT NULL DEFAULT 0;
+         ALTER TABLE emails ADD COLUMN cc_addresses TEXT NOT NULL DEFAULT '';",
+    ),
+    // 4: the Code found in each Email, Emails Captured earlier included.
+    Migration::Rust(add_codes),
 ];
+
+/// One step of [`MIGRATIONS`].
+enum Migration {
+    Sql(&'static str),
+    /// For what SQL cannot do alone, such as reading Emails' raw source.
+    Rust(fn(&Connection) -> Result<(), Error>),
+}
 
 /// The columns [`summary_from_row`] reads, in order.
 const SUMMARY_COLUMNS: &str = "id, received_at_ns, envelope_sender, envelope_recipients,
-     from_address, to_addresses, cc_addresses, subject, size, read";
+     from_address, to_addresses, cc_addresses, subject, size, read, code";
 
 /// The SMTP envelope of one Email: who the client said it was from and to.
 pub(crate) struct Envelope {
@@ -109,7 +125,15 @@ impl Inbox {
         raw_source: Vec<u8>,
     ) -> Result<EmailSummary, Error> {
         let received_at = to_the_millisecond(SystemTime::now());
-        let headers = SummaryHeaders::parse(&raw_source);
+        // Finding the Code parses the whole Email, which takes a while for a
+        // large one: keep it off the async workers and outside the database
+        // lock.
+        let (raw_source, headers, code) = blocking(move || {
+            let headers = SummaryHeaders::parse(&raw_source);
+            let code = code::find(&raw_source);
+            Ok((raw_source, headers, code))
+        })
+        .await?;
         let retention_limit = Arc::clone(&self.retention_limit);
         let email = self
             .with_db(move |db| {
@@ -119,8 +143,8 @@ impl Inbox {
                 transaction.execute(
                     "INSERT INTO emails (received_at_ns, envelope_sender, envelope_recipients,
                                      from_address, to_addresses, cc_addresses, subject,
-                                     size, raw_source)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                                     size, raw_source, code)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                     params![
                         to_unix_nanos(received_at),
                         encode_sender(envelope.sender.as_deref()),
@@ -131,6 +155,7 @@ impl Inbox {
                         headers.subject,
                         raw_source.len() as i64,
                         raw_source,
+                        code,
                     ],
                 )?;
                 let id = EmailId(transaction.last_insert_rowid());
@@ -147,6 +172,7 @@ impl Inbox {
                     subject: headers.subject,
                     size: raw_source.len() as u64,
                     read: false,
+                    code,
                 })
             })
             .await?;
@@ -294,7 +320,7 @@ impl Inbox {
                     .query_row(
                         &format!("SELECT {SUMMARY_COLUMNS}, raw_source FROM emails WHERE id = ?1"),
                         [id.0],
-                        |row| Ok((summary_from_row(row)?, row.get::<_, Vec<u8>>(10)?)),
+                        |row| Ok((summary_from_row(row)?, row.get::<_, Vec<u8>>(11)?)),
                     )
                     .optional()?)
             })
@@ -360,10 +386,33 @@ fn migrate(db: &mut Connection) -> Result<(), Error> {
     let transaction = db.transaction()?;
     let version: i64 = transaction.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     for (done, step) in (1..).zip(MIGRATIONS).skip(version.max(0) as usize) {
-        transaction.execute_batch(step)?;
+        match step {
+            Migration::Sql(sql) => transaction.execute_batch(sql)?,
+            Migration::Rust(run) => run(&transaction)?,
+        }
         transaction.pragma_update(None, "user_version", done)?;
     }
     transaction.commit()?;
+    Ok(())
+}
+
+/// Migration 4: a column for each Email's Code, found now in the Emails
+/// already in the Inbox.
+fn add_codes(db: &Connection) -> Result<(), Error> {
+    db.execute_batch("ALTER TABLE emails ADD COLUMN code TEXT;")?;
+    let ids: Vec<i64> = db
+        .prepare("SELECT id FROM emails")?
+        .query_map([], |row| row.get(0))?
+        .collect::<Result<_, _>>()?;
+    // One Email at a time: together, their raw sources may not fit in memory.
+    let mut raw_source = db.prepare("SELECT raw_source FROM emails WHERE id = ?1")?;
+    let mut set_code = db.prepare("UPDATE emails SET code = ?1 WHERE id = ?2")?;
+    for id in ids {
+        let raw: Vec<u8> = raw_source.query_row([id], |row| row.get(0))?;
+        if let Some(code) = code::find(&raw) {
+            set_code.execute(params![code, id])?;
+        }
+    }
     Ok(())
 }
 
@@ -428,6 +477,7 @@ fn summary_from_row(row: &Row<'_>) -> rusqlite::Result<EmailSummary> {
         subject: row.get(7)?,
         size: row.get::<_, i64>(8)? as u64,
         read: row.get(9)?,
+        code: row.get(10)?,
     })
 }
 

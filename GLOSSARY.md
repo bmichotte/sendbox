@@ -12,6 +12,10 @@ _Avoid_: delivery, relay, send
 A message captured by Sendbox, kept in the Inbox until it is deleted or pruned by the Retention limit.
 _Avoid_: message, mail
 
+**Code**:
+A one-time code (verification code, OTP) that Sendbox finds in an Email, for the person or the agent to type where the app asks for it.
+_Avoid_: OTP, token, PIN
+
 **Inbox**:
 The single collection of all captured Emails. There is exactly one; there are no projects or separate mailboxes.
 _Avoid_: mailbox, project

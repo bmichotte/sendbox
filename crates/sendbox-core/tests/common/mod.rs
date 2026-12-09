@@ -10,7 +10,7 @@ use std::time::Duration;
 use lettre::transport::smtp::AsyncSmtpTransportBuilder;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Tokio1Executor};
 use rmcp::ServiceExt;
-use rmcp::model::{CallToolRequestParams, CallToolResult, ClientConfig};
+use rmcp::model::{CallToolRequestParams, CallToolResult, ClientConfig, Tool};
 use rmcp::service::{RoleClient, RunningService};
 use rmcp::transport::StreamableHttpClientTransport;
 use sendbox_core::{
@@ -300,6 +300,14 @@ impl Agent {
         result
             .structured_content
             .expect("the tool returns structured content")
+    }
+
+    /// The tools the agent sees, with their descriptions and schemas.
+    pub async fn tools(&self) -> Vec<Tool> {
+        timeout(STEP_TIMEOUT, self.client.list_all_tools())
+            .await
+            .expect("listing the tools timed out")
+            .expect("the tools list")
     }
 
     /// The Emails `list_emails` returns for `arguments`.

@@ -130,7 +130,7 @@ fn raw_source_text(raw_source: &[u8]) -> String {
 
 /// The real text parts. When an Email has only HTML, `mail-parser` offers
 /// its HTML part as the text body too; that is not text, so it is skipped.
-fn text_body(parsed: &Message<'_>) -> Option<String> {
+pub(crate) fn text_body(parsed: &Message<'_>) -> Option<String> {
     parsed
         .text_body()
         .filter(|part| matches!(part.kind(), PartKind::Text))
@@ -141,7 +141,7 @@ fn text_body(parsed: &Message<'_>) -> Option<String> {
 
 /// The real HTML part, with any `<meta charset>` set to UTF-8 to match the
 /// decoded text. An Email without one gets no generated HTML.
-fn html_body(parsed: &Message<'_>) -> Option<String> {
+pub(crate) fn html_body(parsed: &Message<'_>) -> Option<String> {
     parsed
         .html_body()
         .find(|part| matches!(part.kind(), PartKind::Html))

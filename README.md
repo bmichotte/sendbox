@@ -44,6 +44,7 @@ Sendbox also embeds an [MCP](https://modelcontextprotocol.io) server. Claude Cod
 - **Unread state**: Unread Emails are bold, and the Unread count shows on the tray icon.
 - **Tray menu**: Open, Clear all, Settings, Quit. A left-click toggles the window.
 - **Settings**: ports, Retention limit, launch at login, and whether agent reads mark Emails as read. Changes apply live, without a restart.
+- **Codes**: Sendbox finds the one-time code (verification code, OTP) in each Email. It reads, in order, an `OTP-Token` header, a final `@example.com #123456` line, then a number or code next to words like "code" or "verification" in the subject or the body. It skips prices, dates, times, phone numbers, order numbers and numbers in links, since a missed Code is better than a wrong one.
 - **MCP tools**: `list_emails`, `get_email`, `wait_for_email` and `delete_emails`.
 
 ## Install
@@ -158,13 +159,14 @@ Any other MCP client that supports Streamable HTTP can use the same URL. If you 
 
 | Tool | Parameters | Returns |
 | --- | --- | --- |
-| `list_emails` | `from`, `to`, `subject`, `since`, `unread_only`, `limit` (default 20) | Summaries, newest first: id, from, to, subject, date, read. Never changes read state. |
-| `get_email` | `id` | Text, HTML, headers, envelope, the links the Email contains, and attachment metadata (name, type, size; never the bytes). |
+| `list_emails` | `from`, `to`, `subject`, `since`, `unread_only`, `limit` (default 20) | Summaries, newest first: id, from, to, subject, date, read, code. Never changes read state. |
+| `get_email` | `id` | The summary, plus text, HTML, headers, envelope, the links the Email contains, and attachment metadata (name, type, size; never the bytes). |
 | `wait_for_email` | `from`, `to`, `subject`, `since`, `timeout_seconds` (default 30, max 120) | The oldest matching Unread Email already in the Inbox, otherwise the next matching Capture. On timeout it returns "no Email received" rather than an error. Cancelling the call stops the wait. |
 | `delete_emails` | `ids`, *or* the `list_emails` filters, *or* `all: true` | The number of Emails deleted. A call with no selector is refused. |
 
 - **Filters** are case-insensitive substrings. `to` matches the To, Cc and envelope recipients, so Bcc'd test addresses are found.
 - **`since`** is an RFC 3339 time, and only Emails received strictly after it match. Pass an Email's `date` to skip that Email and the ones before it.
+- **`code`** is the one-time code (verification code, OTP) Sendbox found in the Email, or `null`. An agent running a sign-up flow can call `wait_for_email` and type the `code` without parsing the body.
 - **Reading marks Emails as read.** `get_email` and `wait_for_email` mark the Email they return read, so two waits in a row never return the same Email. You can turn this off in Settings.
 
 ### Example
@@ -246,7 +248,7 @@ npm test              # the release scripts
 | `crates/sendbox-core` | All behaviour: SMTP Capture, the SQLite Inbox, Email views, Sender tabs, Retention and the MCP server. It has no Tauri dependency. |
 | `crates/sendbox-app` | The thin Tauri 2 shell: tray, windows, settings persistence and plugins. |
 | `ui/` | The React + TypeScript + Tailwind UI. It renders what the core gives it and holds no business logic. |
-| `GLOSSARY.md` | The domain vocabulary: Capture, Email, Inbox, Sender tab, Unread, Retention limit. |
+| `GLOSSARY.md` | The domain vocabulary: Capture, Code, Email, Inbox, Sender tab, Unread, Retention limit. |
 | `docs/adr/` | Architecture decisions: [MCP embedded over HTTP](docs/adr/0001-mcp-embedded-over-http.md), [Tauri and Rust over Electron](docs/adr/0002-tauri-and-rust-over-electron.md). |
 
 Tests drive a real core the way the outside world does. They send Emails over SMTP (with `lettre` and raw TCP sessions), then check results over MCP (with an `rmcp` client) and through the core handle the shell uses. They never look at SQLite tables or private modules, so storage and parsing can change freely. The shell and UI stay thin and are checked by hand.

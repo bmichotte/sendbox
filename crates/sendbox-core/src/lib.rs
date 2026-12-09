@@ -4,6 +4,7 @@
 //! The core has no Tauri dependency. A shell starts it from a [`Config`] with
 //! [`start`] and drives it through the returned [`CoreHandle`].
 
+mod code;
 mod inbox;
 mod listener;
 mod mcp;
@@ -87,6 +88,8 @@ pub struct EmailSummary {
     pub size: u64,
     /// Whether the Email has been read; Unread otherwise.
     pub read: bool,
+    /// The Code Sendbox found in the Email when it Captured it, if any.
+    pub code: Option<String>,
 }
 
 impl EmailSummary {
@@ -230,6 +233,10 @@ pub enum ListenerStatus {
 /// Something that happened in the core, broadcast live to subscribers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "most events are Captures: boxing their Email would only add an allocation each"
+)]
 pub enum CoreEvent {
     /// An Email was Captured into the Inbox. Past the Retention limit, the
     /// oldest Emails were pruned with it.

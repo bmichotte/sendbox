@@ -1,5 +1,5 @@
 // The UI's only way to the core: commands and events of the Tauri shell
-// (crates/sendbox-app/src/inbox.rs).
+// (crates/sendbox-app/src/inbox.rs and detail.rs; the open-email event comes from codes.rs).
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";

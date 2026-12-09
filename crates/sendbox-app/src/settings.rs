@@ -36,7 +36,7 @@ pub struct Settings {
 }
 
 impl Default for Settings {
-    /// The core's defaults.
+    /// The core's defaults, and Code notifications on.
     fn default() -> Self {
         let defaults = Config::new(PathBuf::new());
         let port = |port| NonZeroU16::new(port).expect("a default port is not 0");

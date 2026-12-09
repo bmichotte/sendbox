@@ -16,7 +16,7 @@ mod settings;
 mod tray;
 mod window;
 
-use tauri::{AppHandle, RunEvent, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 use tauri_plugin_window_state::StateFlags;
 
 fn main() {
@@ -64,12 +64,14 @@ fn main() {
             #[cfg(target_os = "macos")]
             app.set_menu(window::macos_app_menu(app.handle())?)?;
             let settings = settings::load(app.handle());
+            app.manage(settings.code_settings());
             // The tray first, so that it shows the Unread count from the start.
             tray::create(app.handle())?;
             inbox::start(app.handle(), settings.core_config(app.handle())?);
-            // Once both exist: the tray shows a port in use from the start.
+            codes::watch(app.handle());
+            // Once the tray and the core exist: the tray shows a port in use
+            // from the start.
             listeners::watch(app.handle());
-            codes::watch(app.handle(), settings.code_settings());
             Ok(())
         })
         .on_window_event(|window, event| {

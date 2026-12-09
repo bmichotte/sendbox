@@ -3,16 +3,19 @@
 //! without opening the window. Clicking it opens the window on that Email.
 //! Emails without a Code never notify, so a test suite sending hundreds of
 //! Emails does not flood the notifications.
+//!
+//! To report clicks, the notification plugin waits for each notification
+//! on a thread of its own, until the user clicks or dismisses it (on
+//! Windows, until the toast leaves the screen).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use sendbox_core::{CoreEvent, EmailSummary};
+use sendbox_core::EmailSummary;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_notification::{ActionPerformed, NotificationExt};
-use tokio::sync::broadcast::error::RecvError;
 
 use crate::inbox::Core;
-use crate::window;
+use crate::{core_events, window};
 
 /// Tells the Inbox window to open an Email; carries its id.
 const OPEN_EMAIL: &str = "open-email";
@@ -20,7 +23,7 @@ const OPEN_EMAIL: &str = "open-email";
 const EMAIL_ID: &str = "emailId";
 
 /// What to do with the Code of each Email Captured, as the Settings say.
-/// The Settings change it live.
+/// Managed by the app; the Settings change it live.
 pub struct CodeSettings {
     /// Whether to show a notification.
     notify: AtomicBool,
@@ -36,13 +39,16 @@ impl CodeSettings {
     pub fn set_notify(&self, notify: bool) {
         self.notify.store(notify, Ordering::Relaxed);
     }
+
+    fn notify(&self) -> bool {
+        self.notify.load(Ordering::Relaxed)
+    }
 }
 
 /// Shows a notification for each Email with a Code the core Captures from
-/// now on, as `settings` (kept up to date by the Settings) say. Call it
-/// once the core started.
-pub fn watch(app: &AppHandle, settings: CodeSettings) {
-    app.manage(settings);
+/// now on, as the managed [`CodeSettings`] say. Call it as soon as the core
+/// started.
+pub fn watch(app: &AppHandle) {
     // Before any notification: one shown earlier would report no click.
     let clicked = app.clone();
     let _ = app
@@ -54,14 +60,10 @@ pub fn watch(app: &AppHandle, settings: CodeSettings) {
     let mut events = core.subscribe();
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        loop {
-            match events.recv().await {
-                Ok(CoreEvent::EmailCaptured(email)) => notify(&app, &email),
-                // Emails missed while lagging behind go without a
-                // notification: they are hundreds anyway.
-                Ok(_) | Err(RecvError::Lagged(_)) => {}
-                Err(RecvError::Closed) => return,
-            }
+        // Emails missed while falling behind go without a notification:
+        // they are hundreds anyway.
+        while let Some(email) = core_events::next_capture(&mut events).await {
+            notify(&app, &email);
         }
     });
 }
@@ -70,7 +72,7 @@ pub fn watch(app: &AppHandle, settings: CodeSettings) {
 /// ask for it.
 fn notify(app: &AppHandle, email: &EmailSummary) {
     let Some(code) = &email.code else { return };
-    if !app.state::<CodeSettings>().notify.load(Ordering::Relaxed) {
+    if !app.state::<CodeSettings>().notify() {
         return;
     }
     let sender = email.sender().unwrap_or("(no sender)");

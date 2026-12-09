@@ -233,7 +233,9 @@ pub enum ListenerStatus {
 /// Something that happened in the core, broadcast live to subscribers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
-#[expect(
+// `allow`, not `expect`: the variant only crosses the lint's size threshold on
+// some targets (macOS, not Windows).
+#[allow(
     clippy::large_enum_variant,
     reason = "most events are Captures: boxing their Email would only add an allocation each"
 )]

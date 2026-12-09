@@ -2,6 +2,8 @@
 
 Releases are built by GitHub Actions (`.github/workflows/release.yml`) when a version tag is pushed. The Sendbox version lives in one place: `version` under `[workspace.package]` in the root `Cargo.toml`, and the tag must be `v` followed by it.
 
+Before the first release with updates (0.2.0), set up the update key once: see [Update signing](#update-signing).
+
 1. On an up-to-date `main` with green CI, set the new version in `Cargo.toml`:
 
    ```toml
@@ -27,10 +29,12 @@ The Release workflow then:
 
 1. checks that the tag matches the version in `Cargo.toml`, and stops before building anything if it doesn't;
 2. creates a draft GitHub Release for the tag, with generated release notes;
-3. builds the macOS universal `.dmg` (signed with the Developer ID, notarized and stapled) and the Windows x64 `-setup.exe` and attaches them to the draft;
-4. publishes the release once both are attached.
+3. builds the macOS universal `.dmg` (signed with the Developer ID, notarized and stapled) and the Windows x64 `-setup.exe` and attaches them to the draft, with the updates signed with the update key: `Sendbox_<version>_universal.app.tar.gz` (the notarized app) and the `-setup.exe` itself, their `.sig` files, and `latest.json`;
+4. checks that `latest.json` announces the tag's version for `darwin-aarch64`, `darwin-x86_64` and `windows-x86_64`, then publishes the release.
 
-If a build fails for a transient reason, use **Re-run failed jobs** on the workflow run; it uploads to the same draft. If the release needs a code change, delete the draft release on GitHub and the tag (`git push --delete origin v0.2.0 && git tag -d v0.2.0`), fix, and tag again. A tag that doesn't match the version only needs deleting and re-tagging: nothing was created.
+Installed copies of Sendbox (0.2.0 and later) read `latest.json` from the latest published release, so they see the new version as soon as it's published, not while it's a draft.
+
+If a build fails for a transient reason, use **Re-run failed jobs** on the workflow run; it uploads to the same draft. Each build adds its platforms to the draft's `latest.json`; if both wrote it at the same moment, one platform may be missing, and **Publish release** stops, naming it. Re-run that platform's build job (**Build (macOS universal)** for `darwin-…`, **Build (Windows x64)** for `windows-…`): it adds its platforms again, and **Publish release** runs after it. If the release needs a code change, delete the draft release on GitHub and the tag (`git push --delete origin v0.2.0 && git tag -d v0.2.0`), fix, and tag again. A tag that doesn't match the version only needs deleting and re-tagging: nothing was created.
 
 ## macOS signing secrets
 
@@ -55,6 +59,31 @@ To create or renew them (the certificate expires after five years), the Apple De
 
 It walks through creating the Developer ID Application certificate and the App Store Connect API key in the browser, packages and checks the certificate, and sets the six secrets with `gh secret set`. Secret values are never printed; working files stay in `~/.sendbox-signing/`.
 
+## Update signing
+
+Sendbox installs an update only if it is signed with the update key: a Tauri (minisign) key pair, separate from the Apple Developer ID. The public key is in `crates/sendbox-app/tauri.conf.json` (`plugins.updater.pubkey`), and every build embeds it. Both release builds stop before building, naming what's missing, unless the public key is there and these repository secrets are set:
+
+| Secret | Holds |
+| --- | --- |
+| `TAURI_SIGNING_PRIVATE_KEY` | The private update key: the contents of the key file `tauri signer generate` writes. |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | The password that protects it. |
+
+To create them, run this from the repository, with `gh` logged in and `npm ci` done:
+
+```sh
+./scripts/setup-update-signing.sh
+```
+
+It generates the key pair with `tauri signer generate` (tauri asks for the password), keeps the private key in `~/.sendbox-update-signing/`, outside the repository, and asks you to back up the key file and its password, then writes the public key into `tauri.conf.json` and sets the two secrets with `gh secret set`. The private key and its password are never printed. Commit and push `tauri.conf.json` before tagging.
+
+**Never lose the private key or its password.** Installed copies trust only the public key they were built with: with a new key, every user has to download and reinstall Sendbox by hand. To set the secrets again (a new repository, say), run the wizard and keep the existing key: copy it back to `~/.sendbox-update-signing/sendbox-update.key` from your backup first.
+
+Without the update key, a local `npm run tauri build` stops after bundling, once it reaches the update signing: build with `npm run tauri build -- --no-sign` instead, which skips it (and macOS code signing).
+
+## Check an update by hand
+
+On a Mac or a Windows PC, install an older release (0.2.0 or later), then publish a newer one. Within 24 hours, or at once with **Check for updates…** or by relaunching Sendbox, the tray menu shows **Update to X.Y.Z…**. Choose it, then **Update**: Sendbox restarts on the new version (the version shows in the Check for updates… dialog). An update whose signature doesn't verify is refused with an error, and the running Sendbox stays as it was.
+
 ## Dry run: a signed `.dmg` without a release
 
 To check signing and notarization before tagging, run the Release workflow by hand on a pushed branch:
@@ -64,7 +93,16 @@ gh workflow run release.yml --ref <branch>
 gh run watch   # pick the run that just started
 ```
 
-A manual run builds only the macOS `.dmg`, signs, notarizes and staples it, and keeps it as a workflow artifact. It doesn't check the tag or create a release. Download the `.dmg` from the **Artifacts** section at the bottom of the run's summary page (`gh run view <run-id> --web`). Downloading it with a browser marks it as quarantined, like a colleague's download, so Gatekeeper checks it when it's opened.
+A manual run builds only the macOS `.dmg`, signs, notarizes and staples it, and keeps it as a workflow artifact, with the signed update in `update-macos-universal` (`Sendbox_<version>_universal.app.tar.gz` and its `.sig`). It needs the update signing secrets too. It doesn't check the tag or create a release. Download the artifacts from the **Artifacts** section at the bottom of the run's summary page (`gh run view <run-id> --web`). Downloading the `.dmg` with a browser marks it as quarantined, like a colleague's download, so Gatekeeper checks it when it's opened.
+
+The update must be the notarized app:
+
+```sh
+unzip update-macos-universal.zip
+tar xzf Sendbox_0.2.0_universal.app.tar.gz         # Sendbox.app
+xcrun stapler validate Sendbox.app                 # "The validate action worked!"
+spctl -a -vvv Sendbox.app                          # "accepted", "source=Notarized Developer ID"
+```
 
 ## Verify a downloaded `.dmg`
 

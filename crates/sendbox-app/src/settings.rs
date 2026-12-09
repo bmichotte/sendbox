@@ -1,7 +1,7 @@
 //! The Settings: what the user sets in the Settings window. They are kept as
 //! JSON in the platform config directory, give the core its config at
-//! startup, and are applied to the running core when they change: a new port
-//! moves its listener at once.
+//! startup, and are applied to the running core and the shell when they
+//! change: a new port moves its listener at once.
 //!
 //! Launch at login is not in the file: the OS keeps it (see `autostart.rs`).
 
@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 
 use crate::autostart::{self, LaunchAtLogin};
+use crate::codes::CodeSettings;
 use crate::inbox::Core;
 
 const SETTINGS_FILE: &str = "settings.json";
@@ -30,10 +31,12 @@ pub struct Settings {
     retention_limit: NonZeroUsize,
     /// Whether an Email an agent reads over MCP becomes read.
     mcp_marks_read: bool,
+    /// Whether Capturing an Email with a Code shows a system notification.
+    notify_codes: bool,
 }
 
 impl Default for Settings {
-    /// The core's defaults.
+    /// The core's defaults, and Code notifications on.
     fn default() -> Self {
         let defaults = Config::new(PathBuf::new());
         let port = |port| NonZeroU16::new(port).expect("a default port is not 0");
@@ -42,11 +45,23 @@ impl Default for Settings {
             mcp_port: port(defaults.mcp_port),
             retention_limit: defaults.retention_limit,
             mcp_marks_read: defaults.mcp_marks_read,
+            notify_codes: true,
         }
     }
 }
 
 impl Settings {
+    /// The config to start the core with: these settings, with the Inbox
+    /// in the platform local data directory.
+    pub fn core_config(&self, app: &AppHandle) -> tauri::Result<Config> {
+        Ok(self.config(app.path().app_local_data_dir()?))
+    }
+
+    /// What to do with the Code of each Email Captured, as these settings say.
+    pub fn code_settings(&self) -> CodeSettings {
+        CodeSettings::new(self.notify_codes)
+    }
+
     /// The core config these settings give, with the Inbox in `data_dir`.
     fn config(&self, data_dir: PathBuf) -> Config {
         Config {
@@ -69,19 +84,13 @@ impl Settings {
     }
 }
 
-/// The config to start the core with: the saved settings, with the Inbox in
-/// the platform local data directory.
-pub fn core_config(app: &AppHandle) -> tauri::Result<Config> {
-    Ok(load(app).config(app.path().app_local_data_dir()?))
-}
-
 fn settings_path(app: &AppHandle) -> tauri::Result<PathBuf> {
     Ok(app.path().app_config_dir()?.join(SETTINGS_FILE))
 }
 
 /// The saved settings. A missing or unreadable file gives the defaults, so
 /// that Sendbox always starts.
-fn load(app: &AppHandle) -> Settings {
+pub fn load(app: &AppHandle) -> Settings {
     settings_path(app)
         .ok()
         .and_then(|path| std::fs::read(path).ok())
@@ -111,15 +120,18 @@ pub async fn get_settings(app: AppHandle) -> Settings {
     load(&app)
 }
 
-/// Saves `settings` and applies them to the running core at once: a new
-/// port moves its listener, a lower Retention limit prunes the Inbox.
+/// Saves `settings` and applies them at once: a new port moves its
+/// listener, a lower Retention limit prunes the Inbox, and the next Code
+/// notifies or not.
 #[tauri::command]
 pub async fn set_settings(
     app: AppHandle,
     core: State<'_, Core>,
+    codes: State<'_, CodeSettings>,
     settings: Settings,
 ) -> Result<(), String> {
     save(&app, &settings)?;
+    codes.set_notify(settings.notify_codes);
     // Without a running core, the settings apply when it next starts.
     if let Core::Running(core) = &*core {
         settings

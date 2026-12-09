@@ -7,6 +7,7 @@
 
 mod autostart;
 mod badge;
+mod codes;
 mod core_events;
 mod detail;
 mod inbox;
@@ -15,7 +16,7 @@ mod settings;
 mod tray;
 mod window;
 
-use tauri::{AppHandle, RunEvent, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 use tauri_plugin_window_state::StateFlags;
 
 fn main() {
@@ -34,7 +35,9 @@ fn main() {
         )
         // Save dialogs for attachments and Clear all confirmations; only Rust
         // shows them, so the window gets no dialog permission.
-        .plugin(tauri_plugin_dialog::init());
+        .plugin(tauri_plugin_dialog::init())
+        // The notification of an Email with a Code; only Rust shows them too.
+        .plugin(tauri_plugin_notification::init());
     // Launch at login, off until the user turns it on in Settings. macOS
     // needs no plugin: Sendbox asks the system itself (autostart.rs).
     #[cfg(not(target_os = "macos"))]
@@ -60,10 +63,14 @@ fn main() {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             #[cfg(target_os = "macos")]
             app.set_menu(window::macos_app_menu(app.handle())?)?;
+            let settings = settings::load(app.handle());
+            app.manage(settings.code_settings());
             // The tray first, so that it shows the Unread count from the start.
             tray::create(app.handle())?;
-            inbox::start(app.handle(), settings::core_config(app.handle())?);
-            // Once both exist: the tray shows a port in use from the start.
+            inbox::start(app.handle(), settings.core_config(app.handle())?);
+            codes::watch(app.handle());
+            // Once the tray and the core exist: the tray shows a port in use
+            // from the start.
             listeners::watch(app.handle());
             Ok(())
         })

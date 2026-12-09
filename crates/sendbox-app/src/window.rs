@@ -3,6 +3,8 @@
 
 use tauri::{AppHandle, Manager, WebviewWindow};
 
+/// The label of the Inbox window declared in `tauri.conf.json`.
+pub const MAIN: &str = "main";
 /// The label of the Settings window declared in `tauri.conf.json`.
 pub const SETTINGS: &str = "settings";
 
@@ -39,8 +41,7 @@ pub fn show_settings(app: &AppHandle) {
 }
 
 pub fn main_window(app: &AppHandle) -> Option<WebviewWindow> {
-    // The label of the window declared in `tauri.conf.json`.
-    app.get_webview_window("main")
+    app.get_webview_window(MAIN)
 }
 
 fn bring_to_front(window: &WebviewWindow) {

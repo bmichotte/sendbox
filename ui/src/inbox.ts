@@ -1,5 +1,5 @@
 // The UI's only way to the core: commands and events of the Tauri shell
-// (crates/sendbox-app/src/inbox.rs).
+// (crates/sendbox-app/src/inbox.rs and detail.rs; the open-email event comes from codes.rs).
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -112,4 +112,12 @@ export function clearAll(): Promise<boolean> {
 /** Calls `handler` whenever the Inbox changes, until the returned function is called. */
 export function onInboxChanged(handler: () => void): Promise<UnlistenFn> {
   return listen("inbox-changed", handler);
+}
+
+/**
+ * Calls `handler` with the id of the Email to open whenever the shell asks for one (the user
+ * clicked the notification of its Code), until the returned function is called.
+ */
+export function onOpenEmail(handler: (id: number) => void): Promise<UnlistenFn> {
+  return listen<number>("open-email", (event) => handler(event.payload));
 }

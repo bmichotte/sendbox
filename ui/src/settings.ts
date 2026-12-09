@@ -14,6 +14,8 @@ export interface Settings {
   retentionLimit: number;
   /** Whether an Email an agent reads over MCP becomes read. */
   mcpMarksRead: boolean;
+  /** Whether Capturing an Email with a Code shows a system notification. */
+  notifyCodes: boolean;
 }
 
 /** Whether this page is the Settings window rather than the Inbox window. */
@@ -29,7 +31,8 @@ export function getSettings(): Promise<Settings> {
 
 /**
  * Saves `settings` and applies them at once: a new port moves its listener, a lower Retention
- * limit prunes the Inbox right away. A port in use is no error here: the listeners' status says so.
+ * limit prunes the Inbox right away, and the next Code notifies or not. A port in use is no error
+ * here: the listeners' status says so.
  */
 export function setSettings(settings: Settings): Promise<void> {
   return invoke("set_settings", { settings });

@@ -1,12 +1,15 @@
 //! Sendbox: the thin Tauri shell around the core. It lives in the menu bar
 //! (macOS) / notification area (Windows), owns the window, and bridges the
-//! core handle to the React UI. All behaviour lives in `sendbox-core`.
+//! core handle to the React UI. All Email behaviour lives in `sendbox-core`;
+//! the shell keeps what talks to the desktop: notifications, the clipboard,
+//! launch at login.
 
 // No console window next to the app on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod autostart;
 mod badge;
+mod clipboard;
 mod codes;
 mod core_events;
 mod detail;
@@ -87,7 +90,6 @@ fn main() {
     app.run(on_run_event);
 }
 
-#[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
 fn on_run_event(app: &AppHandle, event: RunEvent) {
     match event {
         // Only the tray menu's Quit exits, with an explicit code.
@@ -97,6 +99,8 @@ fn on_run_event(app: &AppHandle, event: RunEvent) {
         // Launching the app again from Finder while it runs.
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => window::show(app),
+        // Quitting does not wait for the Code to come off the clipboard.
+        RunEvent::Exit => codes::close_clipboard(app),
         _ => {}
     }
 }

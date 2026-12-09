@@ -18,12 +18,23 @@ tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-window-state = "2"
-tokio = { version = "1", features = ["sync"] }
+tokio = { version = "1", features = ["macros", "sync", "time"] }
 
 # Launch at login: macOS asks SMAppService itself (the plugin only writes a
 # LaunchAgent there), Windows keeps the plugin.
 [target.'cfg(target_os = "macos")'.dependencies]
 smappservice-rs = "0.1"
+# The Code on the clipboard, for this Mac only and marked for clipboard
+# managers to skip, which no clipboard crate offers.
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSPasteboard"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSData", "NSString"] }
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 tauri-plugin-autostart = "2"
+
+# The Code on the clipboard, out of clipboard history and the cloud, and
+# the clipboard's sequence number.
+[target.'cfg(windows)'.dependencies]
+arboard = { version = "3", default-features = false }
+clipboard-win = "5"

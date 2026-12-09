@@ -440,3 +440,41 @@ fn property<'a>(schema: &'a Value, name: &str) -> Option<&'a Value> {
         _ => None,
     }
 }
+
+/// A real-world sign-in Email, addresses and URLs replaced: HTML only, in
+/// French, quoted-printable, with an `OTP-Token` header first and the Code
+/// in the body too, next to "5 minutes".
+fn french_sign_in_email(with_otp_token: bool) -> String {
+    let otp_token = if with_otp_token {
+        "OTP-Token: \"766501\"; origin=\"http://localhost:3000\"\r\n"
+    } else {
+        ""
+    };
+    [
+        otp_token,
+        "From: Acme <no-reply@example.com>\r\n\
+         To: alice@example.com\r\n\
+         Subject: [Acme] Votre code de =?UTF-8?Q?v=C3=A9rification?=\r\n\
+         MIME-Version: 1.0\r\n\
+         Content-Type: text/html; charset=utf-8\r\n\
+         Content-Transfer-Encoding: quoted-printable\r\n\
+         \r\n\
+         <!DOCTYPE html><html><head><meta charset=3D\"utf-8\"><style>.code{font-size:32p=\r\n\
+         x}</style></head><body><table role=3D\"presentation\" width=3D\"100%\"><tr><td>=\r\n\
+         <img src=3D\"https://example.com/logo.png\" alt=3D\"Acme\" width=3D\"120\"></td></=\r\n\
+         tr><tr><td><p>Bonjour,</p><p>Utilisez le code suivant pour vous connecter =\r\n\
+         =C3=A0 votre compte&nbsp;:</p><p class=3D\"code\"><strong>766501</strong></p>=\r\n\
+         <p>Ce code expire dans 5&nbsp;minutes. Si vous n'avez pas demand=C3=A9 ce c=\r\n\
+         ode, ignorez cet e-mail.</p></td></tr></table></body></html>\r\n",
+    ]
+    .concat()
+}
+
+#[tokio::test]
+async fn a_real_world_html_only_french_email_gives_its_code_from_the_header_or_the_body() {
+    assert_codes(&[
+        (french_sign_in_email(true), Some("766501")),
+        (french_sign_in_email(false), Some("766501")),
+    ])
+    .await;
+}

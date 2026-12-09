@@ -5,8 +5,8 @@
 //! downloads it, checks its signature against the update key in
 //! `tauri.conf.json`, installs it and restarts.
 //!
-//! An automatic check that fails shows nothing: the next one comes 24
-//! hours later. A development build (`tauri dev`, `cargo run`) never
+//! An automatic check that fails shows nothing: the next one comes an
+//! hour later. A development build (`tauri dev`, `cargo run`) never
 //! checks: installing would replace its build folder.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};

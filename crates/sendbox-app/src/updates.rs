@@ -1,6 +1,8 @@
 //! Updates to Sendbox: when to check for one, and what the tray and the
 //! user see, kept free of the updater plugin. Sendbox checks at launch and
-//! then 24 hours after each check, while the Settings allow it; the user
+//! then 24 hours after each check (an hour after a failed one, as when it
+//! launched at login before the network was up), while the Settings allow
+//! it; the user
 //! can also check at any time, and only the user's checks report their
 //! result. An update found is offered in the tray menu, and nothing is
 //! installed until the user agrees to that version.
@@ -14,6 +16,9 @@ use std::time::{Duration, SystemTime};
 
 /// How long after a check Sendbox checks again by itself.
 pub const CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// How long after a failed check Sendbox tries again by itself.
+pub const RETRY_AFTER: Duration = Duration::from_secs(60 * 60);
 
 /// A newer Sendbox that a check found, ready to install.
 pub trait Release {
@@ -128,11 +133,17 @@ impl<U: Release + Clone> Updates<U> {
     }
 
     /// The check under way ended `now`, having `found` a newer Sendbox,
-    /// none, or failed. A failed check leaves what an earlier one found.
-    /// What to tell the user, if they asked for this check.
+    /// none, or failed. A failed check leaves what an earlier one found,
+    /// and is tried again sooner. What to tell the user, if they asked for
+    /// this check.
     pub fn checked(&mut self, now: SystemTime, found: Result<Option<U>, String>) -> Option<Report> {
         let check = self.checking.take()?;
-        self.next_check = now + CHECK_EVERY;
+        self.next_check = now
+            + if found.is_ok() {
+                CHECK_EVERY
+            } else {
+                RETRY_AFTER
+            };
         // What installs is what the user agreed to.
         if self.installing {
             return None;
@@ -235,6 +246,17 @@ mod tests {
 
         assert!(!updates.start_due_check(ended + hours(23)));
         assert!(updates.start_due_check(ended + hours(24)));
+    }
+
+    #[test]
+    fn a_failed_check_is_tried_again_an_hour_after_it_ended() {
+        let mut updates = Updates::<FakeRelease>::new(true, launch());
+        updates.start_due_check(launch());
+        let ended = launch() + Duration::from_secs(3);
+        updates.checked(ended, Err("offline".to_owned()));
+
+        assert!(!updates.start_due_check(ended + Duration::from_secs(59 * 60)));
+        assert!(updates.start_due_check(ended + hours(1)));
     }
 
     #[test]

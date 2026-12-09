@@ -99,7 +99,8 @@ export function SettingsWindow() {
             onChange={(notifyCodes) => save({ ...settings, notifyCodes })}
           >
             A system notification shows the Code (a verification code, say) with the Email's
-            sender and subject. Click it to open the Email. Emails without a Code don't notify.
+            sender and subject. Clicking it when it appears opens the Email. Emails without a Code
+            don't notify.
           </Toggle>
         </>
       )}

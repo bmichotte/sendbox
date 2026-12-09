@@ -112,6 +112,15 @@ export function SettingsWindow() {
             the clipboard is emptied if it held something else or a password. If you copied
             something since, it stays.
           </Toggle>
+          <Toggle
+            label="Check for updates automatically"
+            checked={settings.checkForUpdates}
+            onChange={(checkForUpdates) => save({ ...settings, checkForUpdates })}
+          >
+            At launch and every 24 hours, Sendbox asks GitHub whether a newer version is out and
+            offers it in the tray menu. Nothing is downloaded or installed until you choose to
+            update. Check for updates… in the tray menu works either way.
+          </Toggle>
         </>
       )}
       <Toggle

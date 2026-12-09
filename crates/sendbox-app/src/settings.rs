@@ -1,7 +1,8 @@
 //! The Settings: what the user sets in the Settings window. They are kept as
 //! JSON in the platform config directory, give the core its config at
 //! startup, and are applied to the running core and the shell when they
-//! change: a new port moves its listener at once.
+//! change: a new port moves its listener at once, and turning automatic
+//! update checks off stops them.
 //!
 //! Launch at login is not in the file: the OS keeps it (see `autostart.rs`).
 
@@ -15,6 +16,7 @@ use tauri::{AppHandle, Manager, State};
 use crate::autostart::{self, LaunchAtLogin};
 use crate::codes::CodeSettings;
 use crate::inbox::Core;
+use crate::updater;
 
 const SETTINGS_FILE: &str = "settings.json";
 
@@ -36,11 +38,14 @@ pub struct Settings {
     /// Whether Capturing an Email with a Code puts it on the clipboard for
     /// a short while.
     copy_codes: bool,
+    /// Whether Sendbox checks for an update at launch and every 24 hours.
+    check_for_updates: bool,
 }
 
 impl Default for Settings {
-    /// The core's defaults, Code notifications on, and Codes not copied:
-    /// a copy replaces what the user had copied.
+    /// The core's defaults, Code notifications on, Codes not copied (a
+    /// copy replaces what the user had copied), and update checks on. A
+    /// file from before update checks reads as on.
     fn default() -> Self {
         let defaults = Config::new(PathBuf::new());
         let port = |port| NonZeroU16::new(port).expect("a default port is not 0");
@@ -51,6 +56,7 @@ impl Default for Settings {
             mcp_marks_read: defaults.mcp_marks_read,
             notify_codes: true,
             copy_codes: false,
+            check_for_updates: true,
         }
     }
 }
@@ -65,6 +71,11 @@ impl Settings {
     /// What to do with the Code of each Email Captured, as these settings say.
     pub fn code_settings(&self) -> CodeSettings {
         CodeSettings::new(self.notify_codes, self.copy_codes)
+    }
+
+    /// Whether Sendbox checks for updates by itself.
+    pub fn check_for_updates(&self) -> bool {
+        self.check_for_updates
     }
 
     /// The core config these settings give, with the Inbox in `data_dir`.
@@ -126,8 +137,8 @@ pub async fn get_settings(app: AppHandle) -> Settings {
 }
 
 /// Saves `settings` and applies them at once: a new port moves its
-/// listener, a lower Retention limit prunes the Inbox, and the next Code
-/// notifies and is copied or not.
+/// listener, a lower Retention limit prunes the Inbox, the next Code
+/// notifies and is copied or not, and update checks start or stop.
 #[tauri::command]
 pub async fn set_settings(
     app: AppHandle,
@@ -137,6 +148,7 @@ pub async fn set_settings(
 ) -> Result<(), String> {
     save(&app, &settings)?;
     codes.update(settings.code_settings());
+    updater::set_automatic(&app, settings.check_for_updates);
     // Without a running core, the settings apply when it next starts.
     if let Core::Running(core) = &*core {
         settings

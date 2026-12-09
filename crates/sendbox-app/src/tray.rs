@@ -1,7 +1,8 @@
 //! The menu bar / notification-area icon: left-click toggles the window,
 //! right-click opens the menu. It shows how many Emails are Unread and,
 //! while a port is in use, an error state: a badge on the icon, and the
-//! menu and tooltip say which port.
+//! menu and tooltip say which port. The menu offers an update found, and
+//! checks for one.
 
 use std::sync::{Mutex, PoisonError};
 
@@ -10,13 +11,17 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager};
 
-use crate::{badge, inbox, window};
+use crate::updates::{self, CheckItem, UpdateItem};
+use crate::{badge, inbox, updater, window};
 
 const TRAY: &str = "main";
 
 const OPEN: &str = "open";
 const CLEAR_ALL: &str = "clear-all";
 const SETTINGS: &str = "settings";
+const CHECK_FOR_UPDATES: &str = "check-for-updates";
+/// Followed by the version the item offers.
+const UPDATE_TO: &str = "update-to-";
 const QUIT: &str = "quit";
 
 /// What the tray shows, kept whole: on Windows the Unread count and the
@@ -26,21 +31,27 @@ const QUIT: &str = "quit";
 struct TrayState {
     unread: usize,
     ports_in_use: Vec<u16>,
+    updates: updates::Menu,
 }
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
     app.manage(Mutex::new(TrayState::default()));
     let tray = TrayIconBuilder::with_id(TRAY)
         .tooltip("Sendbox")
-        .menu(&menu(app, &[])?)
+        .menu(&menu(app, &TrayState::default())?)
         .show_menu_on_left_click(false)
-        // Hears the menu's items whichever menu `show_ports_in_use` put up.
+        // Hears the menu's items whichever menu was put up since.
         .on_menu_event(|app, event| match event.id().as_ref() {
             OPEN => window::show(app),
             CLEAR_ALL => inbox::ask_to_clear_all(app),
             SETTINGS => window::show_settings(app),
+            CHECK_FOR_UPDATES => updater::check_now(app),
             QUIT => app.exit(0),
-            _ => {}
+            id => {
+                if let Some(version) = id.strip_prefix(UPDATE_TO) {
+                    updater::offer(app, version);
+                }
+            }
         })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
@@ -64,10 +75,11 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// The tray menu, with a "Port N in use" line atop it for each port in use.
-fn menu(app: &AppHandle, ports_in_use: &[u16]) -> tauri::Result<Menu<tauri::Wry>> {
+/// The tray menu, with a "Port N in use" line atop it for each port in use,
+/// then the update found, if any.
+fn menu(app: &AppHandle, state: &TrayState) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::new(app)?;
-    for port in ports_in_use {
+    for port in &state.ports_in_use {
         // Disabled: it only informs.
         let id = format!("port-{port}-in-use");
         menu.append(&MenuItem::with_id(
@@ -78,14 +90,41 @@ fn menu(app: &AppHandle, ports_in_use: &[u16]) -> tauri::Result<Menu<tauri::Wry>
             None::<&str>,
         )?)?;
     }
-    if !ports_in_use.is_empty() {
+    if let Some(update) = &state.updates.update {
+        // The ellipsis says a confirmation comes first.
+        let item = match update {
+            UpdateItem::Available(version) => MenuItem::with_id(
+                app,
+                format!("{UPDATE_TO}{version}"),
+                format!("Update to {version}…"),
+                true,
+                None::<&str>,
+            )?,
+            // Disabled: it only informs.
+            UpdateItem::Installing(version) => MenuItem::with_id(
+                app,
+                "updating",
+                format!("Updating to {version}…"),
+                false,
+                None::<&str>,
+            )?,
+        };
+        menu.append(&item)?;
+    }
+    if !state.ports_in_use.is_empty() || state.updates.update.is_some() {
         menu.append(&PredefinedMenuItem::separator(app)?)?;
     }
+    let (check, can_check) = match state.updates.check {
+        CheckItem::Ready => ("Check for updates…", true),
+        CheckItem::Checking => ("Checking for updates…", false),
+        CheckItem::Unavailable => ("Check for updates…", false),
+    };
     menu.append_items(&[
         &MenuItem::with_id(app, OPEN, "Open", true, None::<&str>)?,
         // The ellipsis says a confirmation comes first.
         &MenuItem::with_id(app, CLEAR_ALL, "Clear all…", true, None::<&str>)?,
         &MenuItem::with_id(app, SETTINGS, "Settings…", true, None::<&str>)?,
+        &MenuItem::with_id(app, CHECK_FOR_UPDATES, check, can_check, None::<&str>)?,
         &PredefinedMenuItem::separator(app)?,
         &MenuItem::with_id(app, QUIT, "Quit", true, None::<&str>)?,
     ])?;
@@ -115,8 +154,8 @@ pub fn show_unread_count(app: &AppHandle, unread: usize) {
 /// are none.
 pub fn show_ports_in_use(app: &AppHandle, ports: Vec<u16>) {
     update(app, move |app, tray, state| {
-        tray.set_menu(Some(menu(app, &ports)?))?;
         state.ports_in_use = ports;
+        tray.set_menu(Some(menu(app, state)?))?;
         #[cfg(target_os = "macos")]
         {
             let mut icon = template_icon();
@@ -131,6 +170,15 @@ pub fn show_ports_in_use(app: &AppHandle, ports: Vec<u16>) {
         #[cfg(not(target_os = "macos"))]
         show_on_icon(tray, state)?;
         Ok(())
+    });
+}
+
+/// Shows the update found, if any, and whether a check or an install is
+/// under way, in the menu.
+pub fn show_updates(app: &AppHandle, updates: updates::Menu) {
+    update(app, move |app, tray, state| {
+        state.updates = updates;
+        tray.set_menu(Some(menu(app, state)?))
     });
 }
 

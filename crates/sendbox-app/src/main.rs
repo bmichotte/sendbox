@@ -1,6 +1,8 @@
 //! Sendbox: the thin Tauri shell around the core. It lives in the menu bar
 //! (macOS) / notification area (Windows), owns the window, and bridges the
-//! core handle to the React UI. All behaviour lives in `sendbox-core`.
+//! core handle to the React UI. All Email behaviour lives in `sendbox-core`;
+//! the shell keeps what talks to the desktop: notifications, the clipboard,
+//! launch at login.
 
 // No console window next to the app on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -98,7 +100,7 @@ fn on_run_event(app: &AppHandle, event: RunEvent) {
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => window::show(app),
         // Quitting does not wait for the Code to come off the clipboard.
-        RunEvent::Exit => codes::take_off_clipboard(app),
+        RunEvent::Exit => codes::close_clipboard(app),
         _ => {}
     }
 }

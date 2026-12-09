@@ -44,11 +44,13 @@ pub trait Clipboard {
 /// The clipboard, and the Code Sendbox put on it, if any.
 pub struct CodeClipboard<C> {
     clipboard: C,
-    copied: Option<Copied>,
+    copied: Option<CopiedCode>,
+    /// Whether Sendbox is quitting: no more Codes are copied.
+    closed: bool,
 }
 
 /// A Code Sendbox put on the clipboard.
-struct Copied {
+struct CopiedCode {
     /// What to put back once the Code comes off: the text the user had
     /// copied before, if any.
     before: Option<String>,
@@ -64,12 +66,16 @@ impl<C: Clipboard> CodeClipboard<C> {
         Self {
             clipboard,
             copied: None,
+            closed: false,
         }
     }
 
     /// Puts `code` on the clipboard, `now`, until [`KEEP_FOR`] later.
     /// Whether it is there.
     pub fn copy(&mut self, code: &str, now: Instant) -> bool {
+        if self.closed {
+            return false;
+        }
         // While the previous Code is still there, what the user had before
         // it is still what to put back; once they copied something else,
         // that is.
@@ -77,11 +83,18 @@ impl<C: Clipboard> CodeClipboard<C> {
             Some(previous) if self.holds(previous) => previous.before.clone(),
             _ => self.clipboard.text(),
         };
-        // Failing leaves the previous Code, if any, to come off on time.
+        let untouched = self.clipboard.change_count();
         if self.clipboard.write_code(code).is_err() {
+            // Failing before writing anything leaves the previous Code, if
+            // any, to come off on time; failing halfway leaves no Code to
+            // take off later, so what the user had comes back at once.
+            if self.clipboard.change_count() != untouched {
+                self.copied = None;
+                self.restore(before.as_deref());
+            }
             return false;
         }
-        self.copied = Some(Copied {
+        self.copied = Some(CopiedCode {
             before,
             change_count: self.clipboard.change_count(),
             due: now + KEEP_FOR,
@@ -101,8 +114,10 @@ impl<C: Clipboard> CodeClipboard<C> {
         }
     }
 
-    /// Takes the Code off the clipboard right away, as when Sendbox quits.
-    pub fn take_off(&mut self) {
+    /// Takes the Code off the clipboard right away and copies no more, as
+    /// when Sendbox quits.
+    pub fn close(&mut self) {
+        self.closed = true;
         if let Some(copied) = self.copied.take() {
             self.put_back(&copied);
         }
@@ -110,12 +125,16 @@ impl<C: Clipboard> CodeClipboard<C> {
 
     /// Puts back what the user had before the `copied` Code, unless they
     /// copied something else since.
-    fn put_back(&mut self, copied: &Copied) {
-        if !self.holds(copied) {
-            return;
+    fn put_back(&mut self, copied: &CopiedCode) {
+        if self.holds(copied) {
+            self.restore(copied.before.as_deref());
         }
-        // Failing leaves the Code there: nothing else to try.
-        let _ = match &copied.before {
+    }
+
+    /// Puts `before` back on the clipboard, or empties it without text.
+    fn restore(&mut self, before: Option<&str>) {
+        // Failing leaves the clipboard as it is: nothing else to try.
+        let _ = match before {
             Some(text) => self.clipboard.write_text(text),
             None => self.clipboard.clear(),
         };
@@ -123,7 +142,7 @@ impl<C: Clipboard> CodeClipboard<C> {
 
     /// Whether the clipboard still holds the `copied` Code: nothing was
     /// written to it since.
-    fn holds(&self, copied: &Copied) -> bool {
+    fn holds(&self, copied: &CopiedCode) -> bool {
         self.clipboard.change_count() == copied.change_count
     }
 }
@@ -178,9 +197,19 @@ mod tests {
     struct FakeClipboard {
         content: Content,
         change_count: i64,
-        /// Whether writing a Code fails, as when another app holds the
+        /// How writing a Code fails, if it does.
+        refusal: Option<Refusal>,
+    }
+
+    /// How a [`FakeClipboard`] fails to write a Code.
+    #[derive(Clone, Copy)]
+    enum Refusal {
+        /// Before writing anything, as when another app holds the
         /// clipboard open on Windows.
-        refuses_codes: bool,
+        Untouched,
+        /// Once the clipboard was emptied, as when a mark cannot be
+        /// written on macOS.
+        HalfWay,
     }
 
     impl FakeClipboard {
@@ -188,7 +217,7 @@ mod tests {
             Self {
                 content,
                 change_count: 1,
-                refuses_codes: false,
+                refusal: None,
             }
         }
 
@@ -205,14 +234,21 @@ mod tests {
 
         fn text(&self) -> Option<String> {
             match &self.content {
-                Content::Text(text) | Content::Code(text) => Some(text.clone()),
+                Content::Text(text) => Some(text.clone()),
+                // Marked concealed, like a password.
+                Content::Code(_) => None,
                 Content::Empty | Content::Other => None,
             }
         }
 
         fn write_code(&mut self, code: &str) -> Result<(), Unavailable> {
-            if self.refuses_codes {
-                return Err(Unavailable);
+            match self.refusal {
+                None => {}
+                Some(Refusal::Untouched) => return Err(Unavailable),
+                Some(Refusal::HalfWay) => {
+                    self.put(Content::Empty);
+                    return Err(Unavailable);
+                }
             }
             self.put(Content::Code(code.to_owned()));
             Ok(())
@@ -313,11 +349,21 @@ mod tests {
     }
 
     #[test]
-    fn taking_the_code_off_before_the_90_seconds_puts_back_the_text_from_before() {
+    fn closing_before_the_90_seconds_puts_back_the_text_from_before() {
         let mut clipboard = CodeClipboard::new(FakeClipboard::holding(text("draft")));
         clipboard.copy("482913", Instant::now());
 
-        clipboard.take_off();
+        clipboard.close();
+
+        assert_eq!(clipboard.clipboard.content, text("draft"));
+    }
+
+    #[test]
+    fn once_closed_no_code_is_copied() {
+        let mut clipboard = CodeClipboard::new(FakeClipboard::holding(text("draft")));
+        clipboard.close();
+
+        assert!(!clipboard.copy("482913", Instant::now()));
 
         assert_eq!(clipboard.clipboard.content, text("draft"));
     }
@@ -328,11 +374,22 @@ mod tests {
         let first = Instant::now();
         clipboard.copy("482913", first);
 
-        clipboard.clipboard.refuses_codes = true;
+        clipboard.clipboard.refusal = Some(Refusal::Untouched);
         assert!(!clipboard.copy("175064", first + Duration::from_secs(60)));
 
         clipboard.take_off_if_due(first + KEEP_FOR);
         assert_eq!(clipboard.clipboard.content, text("draft"));
+    }
+
+    #[test]
+    fn a_code_written_halfway_puts_back_the_text_from_before_at_once() {
+        let mut clipboard = CodeClipboard::new(FakeClipboard::holding(text("draft")));
+        clipboard.clipboard.refusal = Some(Refusal::HalfWay);
+
+        assert!(!clipboard.copy("482913", Instant::now()));
+
+        assert_eq!(clipboard.clipboard.content, text("draft"));
+        assert_eq!(clipboard.due(), None);
     }
 
     #[test]

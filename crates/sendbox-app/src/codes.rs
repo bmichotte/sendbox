@@ -1,9 +1,9 @@
 //! What the shell does when the core Captures an Email with a Code: a
 //! system notification titled with the Code, so the developer can read it
-//! without opening the window, and the Code on the clipboard for 90
-//! seconds, ready to paste. Clicking the notification opens the window on
-//! that Email. Emails without a Code never notify, so a test suite sending
-//! hundreds of Emails does not flood the notifications.
+//! without opening the window, and, if the Settings say so, the Code on the
+//! clipboard for a short while, ready to paste. Clicking the notification
+//! opens the window on that Email. Emails without a Code never notify, so a
+//! test suite sending hundreds of Emails does not flood the notifications.
 //!
 //! To report clicks, the notification plugin waits for each notification
 //! on a thread of its own, until the user clicks or dismisses it (on
@@ -46,12 +46,10 @@ impl CodeSettings {
         }
     }
 
-    pub fn set_notify(&self, notify: bool) {
-        self.notify.store(notify, Ordering::Relaxed);
-    }
-
-    pub fn set_copy(&self, copy: bool) {
-        self.copy.store(copy, Ordering::Relaxed);
+    /// Takes on the `new` settings.
+    pub fn update(&self, new: CodeSettings) {
+        self.notify.store(new.notify(), Ordering::Relaxed);
+        self.copy.store(new.copy(), Ordering::Relaxed);
     }
 
     fn notify(&self) -> bool {
@@ -96,10 +94,11 @@ pub fn watch(app: &AppHandle) {
     });
 }
 
-/// Takes the Code off the clipboard right away, as Sendbox quits.
-pub fn take_off_clipboard(app: &AppHandle) {
+/// Takes the Code off the clipboard right away and copies no more, as
+/// Sendbox quits.
+pub fn close_clipboard(app: &AppHandle) {
     if let Some(clipboard) = app.try_state::<SharedClipboard>() {
-        lock(&clipboard).take_off();
+        lock(&clipboard).close();
     }
 }
 

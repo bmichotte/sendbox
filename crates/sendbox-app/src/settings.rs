@@ -136,8 +136,7 @@ pub async fn set_settings(
     settings: Settings,
 ) -> Result<(), String> {
     save(&app, &settings)?;
-    codes.set_notify(settings.notify_codes);
-    codes.set_copy(settings.copy_codes);
+    codes.update(settings.code_settings());
     // Without a running core, the settings apply when it next starts.
     if let Core::Running(core) = &*core {
         settings

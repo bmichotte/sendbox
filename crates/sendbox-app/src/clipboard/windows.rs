@@ -29,29 +29,34 @@ impl Clipboard for OsClipboard {
         if excluded {
             return None;
         }
-        arboard::Clipboard::new().ok()?.get_text().ok()
+        open(|clipboard| clipboard.get_text()).ok()
     }
 
     fn write_code(&mut self, code: &str) -> Result<(), Unavailable> {
-        arboard::Clipboard::new()
-            .map_err(|_| Unavailable)?
-            .set()
-            .exclude_from_monitoring()
-            .exclude_from_history()
-            .exclude_from_cloud()
-            .text(code)
-            .map_err(|_| Unavailable)
+        open(|clipboard| {
+            clipboard
+                .set()
+                .exclude_from_monitoring()
+                .exclude_from_history()
+                .exclude_from_cloud()
+                .text(code)
+        })
     }
 
     fn write_text(&mut self, text: &str) -> Result<(), Unavailable> {
-        arboard::Clipboard::new()
-            .and_then(|mut clipboard| clipboard.set_text(text))
-            .map_err(|_| Unavailable)
+        open(|clipboard| clipboard.set_text(text))
     }
 
     fn clear(&mut self) -> Result<(), Unavailable> {
-        arboard::Clipboard::new()
-            .and_then(|mut clipboard| clipboard.clear())
-            .map_err(|_| Unavailable)
+        open(arboard::Clipboard::clear)
     }
+}
+
+/// Runs `with` on the clipboard.
+fn open<T>(
+    with: impl FnOnce(&mut arboard::Clipboard) -> Result<T, arboard::Error>,
+) -> Result<T, Unavailable> {
+    arboard::Clipboard::new()
+        .and_then(|mut clipboard| with(&mut clipboard))
+        .map_err(|_| Unavailable)
 }

@@ -65,9 +65,12 @@ impl CodeSettings {
 /// managed [`CodeSettings`] say, and takes each Code off the clipboard
 /// when due. Call it as soon as the core started.
 pub fn watch(app: &AppHandle) {
-    app.manage(SharedClipboard::new(CodeClipboard::new(
-        OsClipboard::default(),
-    )));
+    #[allow(
+        clippy::default_constructed_unit_structs,
+        reason = "OsClipboard is a unit struct on Windows but has a field on macOS"
+    )]
+    let clipboard = OsClipboard::default();
+    app.manage(SharedClipboard::new(CodeClipboard::new(clipboard)));
     // Before any notification: one shown earlier would report no click.
     let clicked = app.clone();
     let _ = app

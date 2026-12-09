@@ -33,10 +33,14 @@ pub struct Settings {
     mcp_marks_read: bool,
     /// Whether Capturing an Email with a Code shows a system notification.
     notify_codes: bool,
+    /// Whether Capturing an Email with a Code puts it on the clipboard for
+    /// a short while.
+    copy_codes: bool,
 }
 
 impl Default for Settings {
-    /// The core's defaults, and Code notifications on.
+    /// The core's defaults, Code notifications on, and Codes not copied:
+    /// a copy replaces what the user had copied.
     fn default() -> Self {
         let defaults = Config::new(PathBuf::new());
         let port = |port| NonZeroU16::new(port).expect("a default port is not 0");
@@ -46,6 +50,7 @@ impl Default for Settings {
             retention_limit: defaults.retention_limit,
             mcp_marks_read: defaults.mcp_marks_read,
             notify_codes: true,
+            copy_codes: false,
         }
     }
 }
@@ -59,7 +64,7 @@ impl Settings {
 
     /// What to do with the Code of each Email Captured, as these settings say.
     pub fn code_settings(&self) -> CodeSettings {
-        CodeSettings::new(self.notify_codes)
+        CodeSettings::new(self.notify_codes, self.copy_codes)
     }
 
     /// The core config these settings give, with the Inbox in `data_dir`.
@@ -122,7 +127,7 @@ pub async fn get_settings(app: AppHandle) -> Settings {
 
 /// Saves `settings` and applies them at once: a new port moves its
 /// listener, a lower Retention limit prunes the Inbox, and the next Code
-/// notifies or not.
+/// notifies and is copied or not.
 #[tauri::command]
 pub async fn set_settings(
     app: AppHandle,
@@ -132,6 +137,7 @@ pub async fn set_settings(
 ) -> Result<(), String> {
     save(&app, &settings)?;
     codes.set_notify(settings.notify_codes);
+    codes.set_copy(settings.copy_codes);
     // Without a running core, the settings apply when it next starts.
     if let Core::Running(core) = &*core {
         settings

@@ -7,6 +7,7 @@
 
 mod autostart;
 mod badge;
+mod clipboard;
 mod codes;
 mod core_events;
 mod detail;
@@ -87,7 +88,6 @@ fn main() {
     app.run(on_run_event);
 }
 
-#[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
 fn on_run_event(app: &AppHandle, event: RunEvent) {
     match event {
         // Only the tray menu's Quit exits, with an explicit code.
@@ -97,6 +97,8 @@ fn on_run_event(app: &AppHandle, event: RunEvent) {
         // Launching the app again from Finder while it runs.
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => window::show(app),
+        // Quitting does not wait for the Code to come off the clipboard.
+        RunEvent::Exit => codes::take_off_clipboard(app),
         _ => {}
     }
 }

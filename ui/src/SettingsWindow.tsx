@@ -102,6 +102,15 @@ export function SettingsWindow() {
             sender and subject. Clicking it when it appears opens the Email. Emails without a Code
             don't notify.
           </Toggle>
+          <Toggle
+            label="Copy Codes to the clipboard"
+            checked={settings.copyCodes}
+            onChange={(copyCodes) => save({ ...settings, copyCodes })}
+          >
+            Each Code goes on the clipboard, ready to paste, in place of what you had copied. After
+            90 seconds Sendbox removes it and puts back the text you had copied, unless you copied
+            something else since.
+          </Toggle>
         </>
       )}
       <Toggle

@@ -207,7 +207,7 @@ TOTAL_STAGES=7
 # password go to GitHub as secrets and are never printed.
 REPO_SLUG="bmichotte/sendbox"
 WORKDIR="$HOME/.sendbox-update-signing"
-ENV_FILE="$WORKDIR/wizard.env"   # nothing secret is ever written to it
+ENV_FILE="$WORKDIR/wizard.env"   # the library's; this wizard writes nothing to it
 KEY="$WORKDIR/sendbox-update.key"
 PUBKEY="$KEY.pub"
 CONFIG="crates/sendbox-app/tauri.conf.json"
@@ -229,14 +229,14 @@ generate_key() {
 
 # opens_key PASSWORD: whether PASSWORD unlocks the private key, tried by
 # signing a throwaway file. The password goes through the environment,
-# never on a command line.
+# never on a command line: assigned by bash, not passed to env as an
+# argument.
 opens_key() {
   local probe ok=1
   probe=$(mktemp "$WORKDIR/probe.XXXXXX")
   printf 'Sendbox update key check\n' > "$probe"
-  if env -u TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PATH="$KEY" \
-       TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$1" \
-       "$TAURI" signer sign "$probe" >/dev/null 2>&1; then
+  if TAURI_SIGNING_PRIVATE_KEY_PATH="$KEY" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$1" \
+       env -u TAURI_SIGNING_PRIVATE_KEY "$TAURI" signer sign "$probe" >/dev/null 2>&1; then
     ok=0
   fi
   rm -f "$probe" "$probe.sig"
@@ -335,6 +335,8 @@ if command -v open >/dev/null 2>&1 && [[ "$(uname)" == Darwin ]]; then
 fi
 until confirm "Are the key file and its password both backed up?"; do
   warn "Back them up first: the wizard waits."
+  # Input that isn't a terminal ends for good: stop rather than ask forever.
+  [[ -t 0 ]] || exit 1
 done
 pause
 

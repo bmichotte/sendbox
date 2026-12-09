@@ -27,7 +27,7 @@ Sendbox also embeds an [MCP](https://modelcontextprotocol.io) server. Claude Cod
 - **Built for agents.** The MCP server is part of the app. `wait_for_email` lets an agent trigger an action, then get the resulting Email in one call, even if it arrived a moment before.
 - **Zero-config SMTP.** Any sender, any recipient, any credentials, no TLS. Existing nodemailer, Django or Rails dev configs work unchanged.
 - **Faithful.** Each Email's raw source is kept byte for byte, along with the SMTP envelope, so Bcc recipients show up too.
-- **Local by design.** It listens on loopback only, never relays, and sends no telemetry. Its one request off the machine is the daily update check, which you can turn off.
+- **Local by design.** It listens on loopback only, never relays, and sends no telemetry. Besides the remote images of an Email you open, the only thing it fetches is the update check, at launch and then daily, which you can turn off.
 
 ## Features
 

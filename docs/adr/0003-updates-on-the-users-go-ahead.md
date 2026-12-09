@@ -10,7 +10,7 @@ Sendbox checks the latest GitHub Release for a newer version at launch and every
 
 ## Consequences
 
-- The update check is the one request Sendbox makes off the machine. The README says what it sends, where, how often, and how to turn it off. Development builds never check: installing would replace their build folder.
+- Besides the remote content of an Email the user opens, the update check is the only request Sendbox makes off the machine on its own, followed by the download once the user agrees. The README says what it sends, where, how often, and how to turn it off. Development builds never check: installing would replace their build folder.
 - Installed copies trust only the public key they were built with. Losing the private key or its password means every user reinstalls by hand, so the maintainer keeps a backup; `scripts/setup-update-signing.sh` creates the key and says so.
 - `requireSignedVersion` is on from the first signed release: the signature covers the version, so a tampered `latest.json` can't pass an older signed update off as a newer one.
 - Each release carries the updates (the macOS `.app.tar.gz`, the Windows `-setup.exe`), their signatures and `latest.json`. The Release workflow stops before building without the update key, and before publishing a `latest.json` that misses a platform.

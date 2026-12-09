@@ -93,7 +93,7 @@ gh workflow run release.yml --ref <branch>
 gh run watch   # pick the run that just started
 ```
 
-A manual run builds only the macOS `.dmg`, signs, notarizes and staples it, and keeps it as a workflow artifact, with the signed update in `update-macos-universal` (`Sendbox_<version>_universal.app.tar.gz` and its `.sig`). It needs the update signing secrets too. It doesn't check the tag or create a release. Download the artifacts from the **Artifacts** section at the bottom of the run's summary page (`gh run view <run-id> --web`). Downloading the `.dmg` with a browser marks it as quarantined, like a colleague's download, so Gatekeeper checks it when it's opened.
+A manual run builds only the macOS `.dmg`, signs, notarizes and staples it, and keeps it as a workflow artifact, with the signed update in `update-macos-universal` (`Sendbox_<version>_universal.app.tar.gz` and its `.sig`). It needs the update signing secrets too, and the public key in `tauri.conf.json` on that branch. It doesn't check the tag or create a release. Download the artifacts from the **Artifacts** section at the bottom of the run's summary page (`gh run view <run-id> --web`). Downloading the `.dmg` with a browser marks it as quarantined, like a colleague's download, so Gatekeeper checks it when it's opened.
 
 The update must be the notarized app:
 

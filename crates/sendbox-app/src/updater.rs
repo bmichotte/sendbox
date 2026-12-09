@@ -19,7 +19,7 @@ use tauri_plugin_dialog::{
 use tauri_plugin_updater::{Update, UpdaterExt};
 use tokio::sync::Notify;
 
-use crate::updates::{Release, Report, Updates};
+use crate::updates::{Release, Report, UpdateItem, Updates};
 use crate::{codes, tray, window};
 
 /// How long a check may wait for GitHub before it fails.
@@ -29,6 +29,9 @@ const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 /// The longest the schedule sleeps before it reads the clock again: its
 /// timer stops while the Mac sleeps, the wall clock does not.
 const LOOK_AGAIN_AFTER: Duration = Duration::from_secs(15 * 60);
+/// What updating does, as both update confirmations say.
+const WHAT_UPDATING_DOES: &str = "Sendbox downloads the update, checks its signature, installs it \
+     and restarts. Capture stops for a moment.";
 
 impl Release for Update {
     fn version(&self) -> &str {
@@ -46,9 +49,8 @@ struct Updater {
 /// Checks for updates by itself from now on if `automatic`, as the
 /// Settings say. Call it once the tray exists.
 pub fn start(app: &AppHandle, automatic: bool) {
-    let automatic = automatic && !tauri::is_dev();
     app.manage(Updater {
-        updates: Mutex::new(Updates::new(automatic, SystemTime::now())),
+        updates: Mutex::new(Updates::new(by_itself(automatic), SystemTime::now())),
         changed: Notify::new(),
     });
     let app = app.clone();
@@ -69,8 +71,14 @@ pub fn start(app: &AppHandle, automatic: bool) {
 
 /// Lets Sendbox check by itself, or not, as the Settings now say.
 pub fn set_automatic(app: &AppHandle, automatic: bool) {
-    updates(app).set_automatic(automatic && !tauri::is_dev());
+    updates(app).set_automatic(by_itself(automatic));
     changed(app);
+}
+
+/// Whether Sendbox checks by itself, the Settings asking for `automatic`
+/// checks: never in a development build.
+fn by_itself(automatic: bool) -> bool {
+    automatic && !tauri::is_dev()
 }
 
 /// "Check for updates…": checks at once, even with automatic checks off,
@@ -86,7 +94,7 @@ pub fn check_now(app: &AppHandle) {
         return;
     }
     let start = updates(app).check_now();
-    show(app);
+    changed(app);
     if start {
         run_check(app);
     }
@@ -95,10 +103,8 @@ pub fn check_now(app: &AppHandle) {
 /// "Update to X.Y.Z…": asks the user to confirm, then installs `version`.
 pub fn offer(app: &AppHandle, version: &str) {
     let current = app.package_info().version.to_string();
-    let message = format!(
-        "Update Sendbox to {version}? You have {current}.\n\nSendbox downloads the update, \
-         checks its signature, installs it and restarts. Capture stops for a moment."
-    );
+    let message =
+        format!("Update Sendbox to {version}? You have {current}.\n\n{WHAT_UPDATING_DOES}");
     confirm_update(app, version, message);
 }
 
@@ -124,7 +130,6 @@ fn run_check(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         let found = check(&app).await;
         let report = updates(&app).checked(SystemTime::now(), found);
-        show(&app);
         changed(&app);
         if let Some(report) = report {
             tell(&app, report);
@@ -152,11 +157,17 @@ async fn check(app: &AppHandle) -> Result<Option<Update>, String> {
 
 /// Installs `version`, if it is still the update found, then restarts
 /// Sendbox. A failure leaves the running Sendbox as it was, and says so.
+/// If a check found a newer update since the user agreed, it asks again,
+/// for that one.
 fn install(app: &AppHandle, version: &str) {
-    let Some(update) = updates(app).install(version) else {
+    let installing = updates(app).install(version);
+    let Some(update) = installing else {
+        let offered = updates(app).menu().update;
+        if let Some(UpdateItem::Available(newer)) = offered {
+            offer(app, &newer);
+        }
         return;
     };
-    show(app);
     changed(app);
     let app = app.clone();
     let version = version.to_owned();
@@ -166,7 +177,6 @@ fn install(app: &AppHandle, version: &str) {
             Ok(()) => app.request_restart(),
             Err(reason) => {
                 updates(&app).install_failed();
-                show(&app);
                 changed(&app);
                 dialog(
                     &app,
@@ -206,9 +216,8 @@ fn tell(app: &AppHandle, report: Report) {
         }
         Report::Available(version) => {
             let message = format!(
-                "Sendbox {version} is available. You have {current}.\n\nUpdate now? Sendbox \
-                 downloads the update, checks its signature, installs it and restarts. Capture \
-                 stops for a moment."
+                "Sendbox {version} is available. You have {current}.\n\nUpdate now? \
+                 {WHAT_UPDATING_DOES}"
             );
             confirm_update(app, &version, message);
         }
@@ -260,14 +269,12 @@ fn reason(error: tauri_plugin_updater::Error) -> String {
     }
 }
 
-/// Shows what [`Updates`] says in the tray menu.
-fn show(app: &AppHandle) {
-    let menu = updates(app).menu();
-    tray::show_updates(app, menu);
-}
-
-/// Wakes the schedule: the next automatic check may have moved.
+/// After a change to [`Updates`]: the tray menu shows it, and the schedule
+/// wakes, since the next automatic check may have moved.
 fn changed(app: &AppHandle) {
+    // Read on the main thread, as the tray applies it: a menu read here
+    // could land after a newer one.
+    tray::show_updates(app, |app| updates(app).menu());
     app.state::<Updater>().changed.notify_one();
 }
 

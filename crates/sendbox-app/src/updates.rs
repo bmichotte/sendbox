@@ -17,6 +17,7 @@ pub const CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// A newer Sendbox that a check found, ready to install.
 pub trait Release {
+    /// Its version, as the tray menu and the dialogs show it.
     fn version(&self) -> &str;
 }
 
@@ -64,6 +65,7 @@ pub struct Updates<U> {
     automatic: bool,
     /// When Sendbox next checks by itself, if it may.
     next_check: SystemTime,
+    /// The check under way, if any.
     checking: Option<Check>,
     /// What the last check that worked found.
     found: Option<U>,
@@ -74,7 +76,7 @@ pub struct Updates<U> {
 /// A check under way.
 struct Check {
     /// Whether the user asked for it, and so hears its result.
-    reported: bool,
+    asked_by_user: bool,
 }
 
 impl<U: Release + Clone> Updates<U> {
@@ -102,7 +104,9 @@ impl<U: Release + Clone> Updates<U> {
         if self.due().is_none_or(|due| due > now) {
             return false;
         }
-        self.checking = Some(Check { reported: false });
+        self.checking = Some(Check {
+            asked_by_user: false,
+        });
         true
     }
 
@@ -114,10 +118,12 @@ impl<U: Release + Clone> Updates<U> {
             return false;
         }
         if let Some(check) = &mut self.checking {
-            check.reported = true;
+            check.asked_by_user = true;
             return false;
         }
-        self.checking = Some(Check { reported: true });
+        self.checking = Some(Check {
+            asked_by_user: true,
+        });
         true
     }
 
@@ -143,7 +149,7 @@ impl<U: Release + Clone> Updates<U> {
             }
             Err(reason) => Report::Failed(reason),
         };
-        check.reported.then_some(report)
+        check.asked_by_user.then_some(report)
     }
 
     /// The user agrees to install `version`: the update to install, if it
@@ -168,6 +174,8 @@ impl<U: Release + Clone> Updates<U> {
         self.automatic = automatic;
     }
 
+    /// What the tray menu shows: the update found, and whether a check the
+    /// user asked for or an install is under way.
     pub fn menu(&self) -> Menu {
         let version = |found: &U| found.version().to_owned();
         Menu {
@@ -180,7 +188,9 @@ impl<U: Release + Clone> Updates<U> {
             }),
             check: match self.checking {
                 _ if self.installing => CheckItem::Unavailable,
-                Some(Check { reported: true }) => CheckItem::Checking,
+                Some(Check {
+                    asked_by_user: true,
+                }) => CheckItem::Checking,
                 _ => CheckItem::Ready,
             },
         }

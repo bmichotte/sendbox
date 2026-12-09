@@ -174,10 +174,14 @@ pub fn show_ports_in_use(app: &AppHandle, ports: Vec<u16>) {
 }
 
 /// Shows the update found, if any, and whether a check or an install is
-/// under way, in the menu.
-pub fn show_updates(app: &AppHandle, updates: updates::Menu) {
+/// under way, in the menu, as `updates` says when the main thread gets to
+/// it.
+pub fn show_updates(
+    app: &AppHandle,
+    updates: impl FnOnce(&AppHandle) -> updates::Menu + Send + 'static,
+) {
     update(app, move |app, tray, state| {
-        state.updates = updates;
+        state.updates = updates(app);
         tray.set_menu(Some(menu(app, state)?))
     });
 }

@@ -138,6 +138,9 @@ struct Summary {
     date: DateTime<Utc>,
     /// False while the Email is Unread.
     read: bool,
+    /// The Code (a one-time code, such as a verification code) Sendbox found
+    /// in the Email, to type where the app asks for it; null if none.
+    code: Option<String>,
 }
 
 impl From<EmailSummary> for Summary {
@@ -149,6 +152,7 @@ impl From<EmailSummary> for Summary {
             subject: email.subject,
             date: to_date(email.received_at),
             read: email.read,
+            code: email.code,
         }
     }
 }
@@ -307,9 +311,10 @@ impl Tools {
     }
 
     #[tool(
-        description = "List the Emails Sendbox Captured, newest first, without their content. \
-            Filters combine; text filters match case-insensitive substrings. \
-            Listing never changes whether an Email is read.",
+        description = "List the Emails Sendbox Captured, newest first, without their content \
+            but with the one-time code (verification code, OTP) found in each, as code \
+            (null if none). Filters combine; text filters match case-insensitive \
+            substrings. Listing never changes whether an Email is read.",
         annotations(read_only_hint = true)
     )]
     async fn list_emails(
@@ -330,8 +335,9 @@ impl Tools {
     #[tool(
         description = "Read one Email: its text and HTML bodies, headers, SMTP envelope \
             (recipients include Bcc), the links it contains (to follow a verification \
-            link, say) and its attachments' names, types and sizes. Marks the Email \
-            read, unless the user turned that off in Sendbox's settings."
+            link, say), the one-time code found in it as code (null if none) and its \
+            attachments' names, types and sizes. Marks the Email read, unless the user \
+            turned that off in Sendbox's settings."
     )]
     async fn get_email(
         &self,
@@ -361,9 +367,11 @@ impl Tools {
         description = "Wait for an Email, typically right after making the app send one \
             (a sign-up, a password reset). Returns the oldest Unread Email matching the \
             filters if one is already in the Inbox, otherwise the next matching Email \
-            Sendbox Captures, with everything get_email gives. Filters work as in \
-            list_emails. After timeout_seconds (default 30, at most 120) without one, \
-            returns a null email saying no Email was received; that is not an error. \
+            Sendbox Captures, with everything get_email gives: for a verification Email, \
+            type its code (the one-time code Sendbox found, null if none) without \
+            reading the body. Filters work as in list_emails. After timeout_seconds \
+            (default 30, at most 120) without one, returns a null email saying no Email \
+            was received; that is not an error. \
             The Email returned becomes read, unless the user turned that off in \
             Sendbox's settings, so the next wait returns another one; with it off, use \
             since to skip the Emails already there.",
@@ -439,7 +447,8 @@ impl ServerHandler for Tools {
                 "Sendbox Captures every Email sent to its local SMTP server and never \
                  delivers any. Find Captured Emails with list_emails, then read one \
                  (bodies, headers, links, attachments) with get_email. To get the Email \
-                 an app is about to send, call wait_for_email. Remove Emails with \
+                 an app is about to send, call wait_for_email: each Email comes with the \
+                 one-time code found in it, if any, as code. Remove Emails with \
                  delete_emails.",
             )
     }

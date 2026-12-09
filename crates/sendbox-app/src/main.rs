@@ -2,7 +2,7 @@
 //! (macOS) / notification area (Windows), owns the window, and bridges the
 //! core handle to the React UI. All Email behaviour lives in `sendbox-core`;
 //! the shell keeps what talks to the desktop: notifications, the clipboard,
-//! launch at login.
+//! launch at login, updates.
 
 // No console window next to the app on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -17,6 +17,8 @@ mod inbox;
 mod listeners;
 mod settings;
 mod tray;
+mod updater;
+mod updates;
 mod window;
 
 use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
@@ -40,7 +42,10 @@ fn main() {
         // shows them, so the window gets no dialog permission.
         .plugin(tauri_plugin_dialog::init())
         // The notification of an Email with a Code; only Rust shows them too.
-        .plugin(tauri_plugin_notification::init());
+        .plugin(tauri_plugin_notification::init())
+        // Updates, checked and installed from Rust only: the windows get no
+        // updater permission.
+        .plugin(tauri_plugin_updater::Builder::new().build());
     // Launch at login, off until the user turns it on in Settings. macOS
     // needs no plugin: Sendbox asks the system itself (autostart.rs).
     #[cfg(not(target_os = "macos"))]
@@ -75,6 +80,7 @@ fn main() {
             // Once the tray and the core exist: the tray shows a port in use
             // from the start.
             listeners::watch(app.handle());
+            updater::start(app.handle(), settings.check_for_updates());
             Ok(())
         })
         .on_window_event(|window, event| {

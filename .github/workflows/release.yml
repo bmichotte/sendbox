@@ -2,12 +2,15 @@ name: Release
 
 # Pushing a version tag (`v` + the version in Cargo.toml, e.g. v0.2.0) builds
 # Sendbox for macOS and Windows and publishes the installers as a GitHub
-# Release. The release stays a draft until every build has uploaded, so
-# colleagues never see a half-filled release.
+# Release, with the signed updates and the latest.json that installed copies
+# of Sendbox check. The release stays a draft until every build has uploaded
+# and latest.json covers every platform, so colleagues never see a
+# half-filled release, and Sendbox never offers one.
 #
 # Running the workflow by hand (workflow_dispatch) only builds the signed and
-# notarized macOS .dmg and keeps it as a workflow artifact: no tag check, no
-# release. Use it to check signing before tagging. See docs/releasing.md.
+# notarized macOS .dmg and the signed macOS update, and keeps them as workflow
+# artifacts: no tag check, no release. Use it to check signing before tagging.
+# See docs/releasing.md.
 
 on:
   push:
@@ -37,7 +40,7 @@ jobs:
           release_id=$(gh api --method POST "repos/$GITHUB_REPOSITORY/releases" \
             -f tag_name="$GITHUB_REF_NAME" \
             -f name="Sendbox ${GITHUB_REF_NAME#v}" \
-            -f body="Download the \`.dmg\` (macOS) or the \`-setup.exe\` (Windows); see [Install](https://github.com/$GITHUB_REPOSITORY#install)." \
+            -f body="Download the \`.dmg\` (macOS) or the \`-setup.exe\` (Windows); see [Install](https://github.com/$GITHUB_REPOSITORY#install). The \`.app.tar.gz\`, \`.sig\` and \`latest.json\` files are what installed copies of Sendbox update from." \
             -F draft=true \
             -F generate_release_notes=true \
             --jq .id)
@@ -73,6 +76,13 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      # Before building: without the key, `tauri build` would fail only once
+      # everything is built.
+      - name: Check the update signing key
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: node scripts/check-update-signing.mjs
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
@@ -89,12 +99,18 @@ jobs:
           echo "APPLE_API_KEY_PATH=$key_path" >> "$GITHUB_ENV"
       # Tauri imports APPLE_CERTIFICATE into a throwaway keychain, signs the app
       # with the hardened runtime, notarizes and staples it, then builds the
-      # .dmg around it and signs the .dmg. On a tag it attaches the bundles to
-      # the draft; by hand, releaseId is empty and it uploads nothing.
+      # .dmg around it and signs the .dmg. It also archives that same signed
+      # and notarized app as the update (Sendbox.app.tar.gz) and signs the
+      # archive with the update key. On a tag it attaches the bundles to the
+      # draft and adds darwin-aarch64 and darwin-x86_64 to its latest.json,
+      # both pointing at the universal update; by hand, releaseId is empty and
+      # it uploads nothing.
       - uses: tauri-apps/tauri-action@v1
         id: tauri
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
@@ -104,11 +120,11 @@ jobs:
         with:
           releaseId: ${{ needs.draft.outputs.release-id }}
           args: --target universal-apple-darwin
-          # No auto-update in Sendbox, so no latest.json.
-          uploadUpdaterJson: false
+          uploadUpdaterJson: true
       # Tauri notarizes the .app but not the .dmg (tauri-apps/tauri#7533).
       # Apple's advice is to notarize and staple the outermost container, so
-      # the .dmg passes Gatekeeper on its own, even offline.
+      # the .dmg passes Gatekeeper on its own, even offline. The update needs
+      # nothing more: it is the app Tauri already notarized and stapled.
       - name: Notarize and staple the .dmg
         id: dmg
         env:
@@ -149,6 +165,28 @@ jobs:
           # Upload the .dmg itself, not a zip of it.
           archive: false
           if-no-files-found: error
+      - name: Find the update
+        id: update
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          ARTIFACT_PATHS: ${{ steps.tauri.outputs.artifactPaths }}
+        run: |
+          archive=$(jq -r '.[] | select(endswith(".app.tar.gz"))' <<<"$ARTIFACT_PATHS")
+          if [ ! -f "$archive" ] || [ ! -f "$archive.sig" ]; then
+            echo "::error::Expected the signed update (.app.tar.gz and .app.tar.gz.sig) from the build, got: $ARTIFACT_PATHS"
+            exit 1
+          fi
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+      # Both files in one zip: an unzipped artifact holds a single file.
+      - name: Keep the update as a workflow artifact
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: update-macos-universal
+          path: |
+            ${{ steps.update.outputs.archive }}
+            ${{ steps.update.outputs.archive }}.sig
+          if-no-files-found: error
 
   build-windows:
     name: Build (Windows x64)
@@ -160,21 +198,64 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      # Before building: without the key, `tauri build` would fail only once
+      # everything is built.
+      - name: Check the update signing key
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: node scripts/check-update-signing.mjs
       - uses: dtolnay/rust-toolchain@stable
       - run: npm ci
+      # The -setup.exe is the update too: Tauri signs it with the update key,
+      # and the action adds windows-x86_64 to the draft's latest.json.
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           releaseId: ${{ needs.draft.outputs.release-id }}
-          # No auto-update in Sendbox, so no latest.json.
-          uploadUpdaterJson: false
+          uploadUpdaterJson: true
 
   publish:
     name: Publish release
     needs: [draft, build-macos, build-windows]
     runs-on: ubuntu-latest
     steps:
+      # Each build merges its platforms into the draft's latest.json. Two
+      # builds writing it at the same moment could drop one's platforms;
+      # installed copies would then never hear of this release.
+      - name: Check latest.json covers every platform
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ needs.draft.outputs.release-id }}
+        run: |
+          asset_id=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --paginate \
+            --jq '.[] | select(.name == "latest.json") | .id')
+          if [ -z "$asset_id" ]; then
+            echo "::error title=No latest.json::Neither build attached latest.json to the draft release."
+            exit 1
+          fi
+          gh api -H 'Accept: application/octet-stream' \
+            "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id" > latest.json
+          cat latest.json
+          version=$(jq -r .version latest.json)
+          if [ "$version" != "${GITHUB_REF_NAME#v}" ]; then
+            echo "::error title=Wrong latest.json::latest.json announces $version, not ${GITHUB_REF_NAME#v}."
+            exit 1
+          fi
+          missing=()
+          for platform in darwin-aarch64 darwin-x86_64 windows-x86_64; do
+            if ! jq -e --arg p "$platform" \
+              '.platforms[$p] | (.url // "") != "" and (.signature // "") != ""' latest.json >/dev/null; then
+              missing+=("$platform")
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error title=Incomplete latest.json::latest.json lacks ${missing[*]}. Re-run the build job of that platform (darwin: macOS, windows: Windows); this job runs again after it."
+            exit 1
+          fi
       - name: Publish the draft release
         env:
           GH_TOKEN: ${{ github.token }}

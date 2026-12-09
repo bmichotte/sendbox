@@ -27,7 +27,7 @@ Sendbox also embeds an [MCP](https://modelcontextprotocol.io) server. Claude Cod
 - **Built for agents.** The MCP server is part of the app. `wait_for_email` lets an agent trigger an action, then get the resulting Email in one call, even if it arrived a moment before.
 - **Zero-config SMTP.** Any sender, any recipient, any credentials, no TLS. Existing nodemailer, Django or Rails dev configs work unchanged.
 - **Faithful.** Each Email's raw source is kept byte for byte, along with the SMTP envelope, so Bcc recipients show up too.
-- **Local by design.** It listens on loopback only, never relays, and sends no telemetry.
+- **Local by design.** It listens on loopback only, never relays, and sends no telemetry. Besides the remote images of an Email you open, the only thing it fetches is the update check, at launch and then daily, which you can turn off.
 
 ## Features
 
@@ -42,10 +42,11 @@ Sendbox also embeds an [MCP](https://modelcontextprotocol.io) server. Claude Cod
   - the raw source;
   - attachments you can save to disk.
 - **Unread state**: Unread Emails are bold, and the Unread count shows on the tray icon.
-- **Tray menu**: Open, Clear all, Settings, Quit. A left-click toggles the window.
-- **Settings**: ports, Retention limit, launch at login, whether agent reads mark Emails as read, Code notifications and Code copies. Changes apply live, without a restart.
+- **Tray menu**: Open, Clear all, Settings, Check for updates, Quit, and Update to the new version when one is out. A left-click toggles the window.
+- **Settings**: ports, Retention limit, launch at login, whether agent reads mark Emails as read, Code notifications, Code copies and automatic update checks. Changes apply live, without a restart.
 - **Codes**: Sendbox finds the one-time code (verification code, OTP) in each Email. It reads, in order, an `OTP-Token` header, a final `@example.com #123456` line, then a number or code next to words like "code" or "verification" in the subject or the body. It skips prices, dates, times, phone numbers, order numbers and numbers in links, since a missed Code is better than a wrong one. A system notification shows each Code as it arrives, and Sendbox can put it on the clipboard for 90 seconds.
 - **MCP tools**: `list_emails`, `get_email`, `wait_for_email` and `delete_emails`.
+- **Updates**: Sendbox checks for a new release at launch and every 24 hours, and offers it in the tray menu. It installs it only when you choose to, once its signature checks out, then restarts.
 
 ## Install
 
@@ -64,6 +65,10 @@ Download the installer from the [latest release](https://github.com/bmichotte/se
 3. Follow the installer. It installs for your user only, without administrator rights.
 
 Sendbox starts in the notification area. If you don't see its icon, open the **^** overflow next to the clock; you can drag the icon onto the taskbar to keep it visible.
+
+### Updating
+
+From 0.2.0 on, Sendbox updates itself. When a new release is out, the tray menu shows **Update to X.Y.Z…**. Choose it, then **Update**: Sendbox downloads the update, checks its signature, installs it and restarts. On Windows the installer shows its progress and needs no clicks. To update 0.1.0, download and install the new release over it, as above.
 
 ## Quick start
 
@@ -128,7 +133,8 @@ let mailer = SmtpTransport::builder_dangerous("127.0.0.1").port(1025).build();
 
 ## Using Sendbox
 
-- **Left-click** the tray icon to show or hide the window. **Right-click** it for **Open**, **Clear all…**, **Settings…** and **Quit**.
+- **Left-click** the tray icon to show or hide the window. **Right-click** it for **Open**, **Clear all…**, **Settings…**, **Check for updates…** and **Quit**.
+- **Check for updates…** checks at once and says whether Sendbox is up to date, an update is available (with a button to install it), or the check failed and why. When a check finds an update, **Update to X.Y.Z…** appears at the top of the menu until you install it.
 - **Closing the window hides it**, whether by the close button, Cmd+W or Alt+F4. Sendbox keeps capturing until you choose **Quit** in the tray menu.
 - The **Unread count** shows next to the menu bar icon on macOS. On Windows it is drawn on the tray icon and repeated in its tooltip.
 - **Opening an Email marks it read.** Emails without HTML open on the Text tab.
@@ -186,6 +192,7 @@ Open **Settings…** from the tray menu. Changes apply immediately; nothing need
 | Notify when an Email has a Code | on | A system notification titled with the Code names the sender and the subject. Clicking it opens the Email; on Windows, only while the toast is on screen, not once it has moved to the notification center. Emails without a Code never notify. |
 | Copy Codes to the clipboard | off | Each Code goes on the clipboard, in place of what you had copied, and the notification says so. After 90 seconds Sendbox takes it off and puts back the text you had copied before (or empties the clipboard if it held something else, such as a file or an image, or a password marked as concealed). If you copied something else meanwhile, it stays. Quitting Sendbox does the same right away. The Code stays out of Universal Clipboard on macOS, out of clipboard history (Win+V) and the cloud clipboard on Windows, and clipboard managers that follow these marks skip it. To know what to put back, Sendbox reads the clipboard: macOS may ask whether to allow Sendbox to paste, and if you don't, the clipboard is emptied instead. |
 | Launch at login | off | macOS adds Sendbox under **Open at Login**; Windows uses the standard startup entry. |
+| Check for updates automatically | on | At launch and every 24 hours, Sendbox checks whether a newer release is out and offers it in the tray menu. Nothing is downloaded or installed until you choose to update. Turned off, Sendbox never checks by itself; **Check for updates…** still works. A failed check (offline, GitHub down) shows nothing. |
 
 If another tool (Mailpit, MailCatcher…) already holds a port, Sendbox keeps running. Its icon shows an error state, the menu says "Port 1025 in use", and Settings shows the error next to the port. Pick a free port and the error clears.
 
@@ -213,7 +220,9 @@ To start from scratch, quit Sendbox and delete these folders.
 - **Protected from your browser.** The MCP endpoint rejects requests whose `Host` or `Origin` isn't local, so a web page can't read your Inbox through DNS rebinding. Pages served from `localhost` are allowed.
 - **No auth token.** Any process running as you on this machine can reach the SMTP and MCP ports, as with any local dev server. Don't send real secrets through it.
 - **HTML runs no scripts.** Email HTML renders in a sandboxed frame with scripts disabled. Remote images, stylesheets and fonts *are* loaded when you open an Email, as in a regular mail client, so tracking pixels in it will fire.
-- **No telemetry, no auto-update.**
+- **No telemetry.** Sendbox reports nothing about you, your Emails or how you use it.
+- **Update checks, on by default.** At launch and every 24 hours, Sendbox downloads `https://github.com/bmichotte/sendbox/releases/latest/download/latest.json` from GitHub, a small file naming the latest version and where to download it. The request carries no identifier of you or your machine, nor your Sendbox version: GitHub sees your IP address and the headers any HTTP client sends, with the `User-Agent` `tauri-plugin-updater/<version>`. It goes through your system proxy, if you set one. Turn it off with **Check for updates automatically** in Settings; Sendbox then checks only when you choose **Check for updates…**. Development builds never check.
+- **Updates install only when you say so.** Only after you choose to update does Sendbox download the update from the GitHub Release. It installs it only if its signature verifies against Sendbox's update key, built into the app, and refuses it otherwise.
 
 ## Troubleshooting
 
@@ -221,6 +230,8 @@ To start from scratch, quit Sendbox and delete these folders.
 - **My app says the connection was refused.** Check that Sendbox is running and that your app uses `127.0.0.1` with the port shown in Settings. Since Sendbox listens on loopback only, apps on other machines can't reach it.
 - **My client insists on TLS.** Disable TLS/STARTTLS in its development config. Sendbox speaks plain SMTP only.
 - **The agent says it can't connect.** Sendbox isn't running, or the MCP port changed. Launch Sendbox, or update the URL.
+- **Check for updates… says GitHub could not be reached.** Sendbox needs to reach `github.com` over HTTPS. Behind a proxy, set it in the system's network settings: Sendbox uses them.
+- **An update failed to install.** Sendbox says why and keeps running as it was. Try again from the tray menu, or download and install the release by hand.
 - **Linux?** Not supported for now.
 
 ## Development
@@ -229,9 +240,11 @@ Requirements: Rust (stable, 1.98 or newer) and Node 24.
 
 ```sh
 npm ci
-npm run tauri dev     # run the app, with the UI hot-reloading
-npm run tauri build   # build the installer for this machine
+npm run tauri dev                  # run the app, with the UI hot-reloading
+npm run tauri build -- --no-sign   # build the installer for this machine
 ```
+
+Without `--no-sign`, the build ends by signing the update with the release's update key, and stops there without it (see [docs/releasing.md](docs/releasing.md#update-signing)). A development build never checks for updates.
 
 The checks CI runs, on macOS and Windows:
 
@@ -251,7 +264,7 @@ npm test              # the release scripts
 | `crates/sendbox-app` | The thin Tauri 2 shell: tray, windows, settings persistence and plugins. |
 | `ui/` | The React + TypeScript + Tailwind UI. It renders what the core gives it and holds no business logic. |
 | `GLOSSARY.md` | The domain vocabulary: Capture, Code, Email, Inbox, Sender tab, Unread, Retention limit. |
-| `docs/adr/` | Architecture decisions: [MCP embedded over HTTP](docs/adr/0001-mcp-embedded-over-http.md), [Tauri and Rust over Electron](docs/adr/0002-tauri-and-rust-over-electron.md). |
+| `docs/adr/` | Architecture decisions: [MCP embedded over HTTP](docs/adr/0001-mcp-embedded-over-http.md), [Tauri and Rust over Electron](docs/adr/0002-tauri-and-rust-over-electron.md), [updates on the user's go-ahead](docs/adr/0003-updates-on-the-users-go-ahead.md). |
 
 Tests drive a real core the way the outside world does. They send Emails over SMTP (with `lettre` and raw TCP sessions), then check results over MCP (with an `rmcp` client) and through the core handle the shell uses. They never look at SQLite tables or private modules, so storage and parsing can change freely. The shell and UI stay thin and are checked by hand.
 

@@ -18,6 +18,8 @@ export interface Settings {
   notifyCodes: boolean;
   /** Whether Capturing an Email with a Code puts it on the clipboard for 90 seconds. */
   copyCodes: boolean;
+  /** Whether Sendbox checks for an update at launch and every 24 hours. */
+  checkForUpdates: boolean;
 }
 
 /** Whether this page is the Settings window rather than the Inbox window. */
@@ -33,8 +35,8 @@ export function getSettings(): Promise<Settings> {
 
 /**
  * Saves `settings` and applies them at once: a new port moves its listener, a lower Retention
- * limit prunes the Inbox right away, and the next Code notifies and is copied or not. A port in
- * use is no error here: the listeners' status says so.
+ * limit prunes the Inbox right away, the next Code notifies and is copied or not, and update
+ * checks start or stop. A port in use is no error here: the listeners' status says so.
  */
 export function setSettings(settings: Settings): Promise<void> {
   return invoke("set_settings", { settings });

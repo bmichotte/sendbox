@@ -93,6 +93,14 @@ export function SettingsWindow() {
           >
             An Email an agent reads over MCP is no longer Unread.
           </Toggle>
+          <Toggle
+            label="Notify when an Email has a Code"
+            checked={settings.notifyCodes}
+            onChange={(notifyCodes) => save({ ...settings, notifyCodes })}
+          >
+            A system notification shows the Code (a verification code, say) with the Email's
+            sender and subject. Click it to open the Email. Emails without a Code don't notify.
+          </Toggle>
         </>
       )}
       <Toggle

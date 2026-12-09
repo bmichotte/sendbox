@@ -14,6 +14,8 @@ export interface Settings {
   retentionLimit: number;
   /** Whether an Email an agent reads over MCP becomes read. */
   mcpMarksRead: boolean;
+  /** Whether Capturing an Email with a Code shows a system notification. */
+  notifyCodes: boolean;
 }
 
 /** Whether this page is the Settings window rather than the Inbox window. */

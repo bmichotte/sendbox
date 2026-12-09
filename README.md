@@ -43,8 +43,8 @@ Sendbox also embeds an [MCP](https://modelcontextprotocol.io) server. Claude Cod
   - attachments you can save to disk.
 - **Unread state**: Unread Emails are bold, and the Unread count shows on the tray icon.
 - **Tray menu**: Open, Clear all, Settings, Quit. A left-click toggles the window.
-- **Settings**: ports, Retention limit, launch at login, and whether agent reads mark Emails as read. Changes apply live, without a restart.
-- **Codes**: Sendbox finds the one-time code (verification code, OTP) in each Email. It reads, in order, an `OTP-Token` header, a final `@example.com #123456` line, then a number or code next to words like "code" or "verification" in the subject or the body. It skips prices, dates, times, phone numbers, order numbers and numbers in links, since a missed Code is better than a wrong one.
+- **Settings**: ports, Retention limit, launch at login, whether agent reads mark Emails as read, and Code notifications. Changes apply live, without a restart.
+- **Codes**: Sendbox finds the one-time code (verification code, OTP) in each Email. It reads, in order, an `OTP-Token` header, a final `@example.com #123456` line, then a number or code next to words like "code" or "verification" in the subject or the body. It skips prices, dates, times, phone numbers, order numbers and numbers in links, since a missed Code is better than a wrong one. A system notification shows each Code as it arrives.
 - **MCP tools**: `list_emails`, `get_email`, `wait_for_email` and `delete_emails`.
 
 ## Install
@@ -183,6 +183,7 @@ Open **Settings…** from the tray menu. Changes apply immediately; nothing need
 | MCP port | `1026` | Same. |
 | Retention limit | `1000` | Above the limit, the oldest Emails are pruned, read or not. Lowering it prunes immediately. |
 | MCP reads mark Emails as read | on | Turn it off if agent activity shouldn't touch your Unread state. |
+| Notify when an Email has a Code | on | A system notification titled with the Code names the sender and the subject. Click it to open the Email. Emails without a Code never notify. |
 | Launch at login | off | macOS adds Sendbox under **Open at Login**; Windows uses the standard startup entry. |
 
 If another tool (Mailpit, MailCatcher…) already holds a port, Sendbox keeps running. Its icon shows an error state, the menu says "Port 1025 in use", and Settings shows the error next to the port. Pick a free port and the error clears.

@@ -113,3 +113,11 @@ export function clearAll(): Promise<boolean> {
 export function onInboxChanged(handler: () => void): Promise<UnlistenFn> {
   return listen("inbox-changed", handler);
 }
+
+/**
+ * Calls `handler` with the id of the Email to open whenever the shell asks for one (the user
+ * clicked the notification of its Code), until the returned function is called.
+ */
+export function onOpenEmail(handler: (id: number) => void): Promise<UnlistenFn> {
+  return listen<number>("open-email", (event) => handler(event.payload));
+}

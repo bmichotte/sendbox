@@ -7,6 +7,7 @@ import {
   listEmails,
   listTabs,
   onInboxChanged,
+  onOpenEmail,
   type SenderTabKey,
   type Tabs,
 } from "./inbox";
@@ -30,6 +31,16 @@ export function App() {
   const smtp = useListeners()?.smtp ?? null;
   const port = smtp?.state === "running" ? smtp.port : null;
   const [selected, setSelected] = useState<number | null>(null);
+  // A click on the notification of a Code opens its Email, in "All" so that
+  // the list holds it.
+  useEffect(() => {
+    const listening = onOpenEmail((id) => {
+      setTab(null);
+      setSearch("");
+      setSelected(id);
+    });
+    return () => stopListening(listening);
+  }, []);
   // An Email that left the list is no longer open.
   const openId =
     emails.status === "ready" && emails.value.some((email) => email.id === selected)

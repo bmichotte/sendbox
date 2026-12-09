@@ -369,8 +369,9 @@ impl Tools {
             filters if one is already in the Inbox, otherwise the next matching Email \
             Sendbox Captures, with everything get_email gives: for a verification Email, \
             type its code (the one-time code Sendbox found, null if none) without \
-            reading the body. Filters work as in list_emails. After timeout_seconds (default 30, at most 120) without one, \
-            returns a null email saying no Email was received; that is not an error. \
+            reading the body. Filters work as in list_emails. After timeout_seconds \
+            (default 30, at most 120) without one, returns a null email saying no Email \
+            was received; that is not an error. \
             The Email returned becomes read, unless the user turned that off in \
             Sendbox's settings, so the next wait returns another one; with it off, use \
             since to skip the Emails already there.",

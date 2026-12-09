@@ -7,20 +7,15 @@ use common::{SmtpClient, TestCore, next_event};
 use sendbox_core::CoreEvent;
 use serde_json::{Value, json};
 
-/// Captures `raw_source` and returns the Code the Inbox reports for it.
-async fn code_of(core: &TestCore, raw_source: &str) -> Option<String> {
-    let mut smtp = SmtpClient::after_ehlo(core.smtp_port()).await;
-    smtp.capture("app@acme.test", &["alice@example.com"], raw_source)
-        .await;
-    core.inbox().await[0].code.clone()
+/// Captures `raw_source` into a fresh core and returns the Code the Inbox
+/// reports for it.
+async fn code_of(raw_source: &str) -> Option<String> {
+    codes_of(&[raw_source.to_owned()]).await.remove(0)
 }
 
 #[tokio::test]
 async fn the_otp_token_header_gives_the_code() {
-    let core = TestCore::start().await;
-
     let code = code_of(
-        &core,
         "From: app@acme.test\r\n\
          Subject: Welcome\r\n\
          OTP-Token: \"482913\"; origin=\"https://acme.test\"\r\n\
@@ -53,10 +48,7 @@ async fn the_capture_event_carries_the_code() {
 
 #[tokio::test]
 async fn a_domain_bound_last_line_gives_the_code() {
-    let core = TestCore::start().await;
-
     let code = code_of(
-        &core,
         "Subject: Welcome\r\n\
          \r\n\
          Thanks for signing up.\r\n\
@@ -195,6 +187,25 @@ async fn the_heuristic_finds_the_code_in_typical_verification_emails() {
             ),
             Some("482913"),
         ),
+        (
+            text_email("Votre code de vérification : 739104", "Bonjour,\nÀ bientôt."),
+            Some("739104"),
+        ),
+        (text_email("Your PIN", "Your PIN number: 4821"), Some("4821")),
+        (text_email("YOUR PIN", "PIN CODE 4821"), Some("4821")),
+        (text_email("Your PIN", "Your PIN is 1987."), Some("1987")),
+        (
+            text_email("Sign in", "Your code: ABCD 1234"),
+            Some("ABCD1234"),
+        ),
+        (
+            text_email("Connexion", "Votre code : AB12 CD34"),
+            Some("AB12CD34"),
+        ),
+        (
+            text_email("Your 2026 verification code", "Code: 482913"),
+            Some("482913"),
+        ),
     ])
     .await;
 }
@@ -257,6 +268,33 @@ async fn the_heuristic_finds_no_code_in_numbers_that_are_something_else() {
         // Codes that are not one-time codes, and numbers with no keyword.
         no_code("New office", "Our new office: 1 Main St, zip code 94103."),
         no_code("Shipped", "Your order 12345678 shipped on 2026-12-09."),
+        no_code(
+            "Your order is confirmed",
+            "Your order (12345678) is confirmed. Payment verification complete.",
+        ),
+        no_code("Receipt", "Payment verification: your order is 12345678."),
+        no_code("Receipt", "Order #: 12345678 — verification done."),
+        no_code("Receipt", "Your verification: NZD 4999 charged."),
+        no_code("Receipt", "Your verification: 4999 BRL charged."),
+        no_code("Kvitto", "Your verification: 4999 kr charged."),
+        no_code(
+            "Welcome",
+            "Your verification link expires in 24 hours.\n\n© 2026 Acme Inc.",
+        ),
+        no_code("Security", "Your code was requested at 1430 UTC."),
+        no_code("Security", "Verification code sent 20261209."),
+        no_code("Security", "Lost your PIN? Call 555 1234."),
+        no_code(
+            "Security",
+            "Questions about your code? Call us at 6123 4567.",
+        ),
+        no_code("Security", "Code questions: (02) 1234 5678"),
+        no_code("Sale", "Get 20% off with code SAVE20"),
+        no_code("Sale", "Use code SPRING26 at checkout"),
+        no_code(
+            "Welcome",
+            "Thanks for your verification.\n\nAcme Inc., 1234 Market St, San Francisco, CA 94103",
+        ),
     ])
     .await;
 }

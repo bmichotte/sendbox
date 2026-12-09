@@ -28,26 +28,26 @@ const MIGRATIONS: &[Migration] = &[
     // version 0 but already have this table.
     Migration::Sql(
         "CREATE TABLE IF NOT EXISTS emails (
-            id                  INTEGER PRIMARY KEY AUTOINCREMENT,
-            received_at_ns      INTEGER NOT NULL,
-            envelope_sender     TEXT NOT NULL,
-            envelope_recipients TEXT NOT NULL,
-            subject             TEXT,
-            size                INTEGER NOT NULL,
-            raw_source          BLOB NOT NULL
-        );",
+        id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+        received_at_ns      INTEGER NOT NULL,
+        envelope_sender     TEXT NOT NULL,
+        envelope_recipients TEXT NOT NULL,
+        subject             TEXT,
+        size                INTEGER NOT NULL,
+        raw_source          BLOB NOT NULL
+    );",
     ),
     // 2: header From and To for the Inbox list; Emails Captured earlier have none.
     Migration::Sql(
         "ALTER TABLE emails ADD COLUMN from_address TEXT;
-         ALTER TABLE emails ADD COLUMN to_addresses TEXT NOT NULL DEFAULT '';",
+     ALTER TABLE emails ADD COLUMN to_addresses TEXT NOT NULL DEFAULT '';",
     ),
     // 3: read state, and header Cc for the `to` filter. Emails Captured
     // earlier are Unread and have no Cc (their envelope still has every
     // recipient).
     Migration::Sql(
         "ALTER TABLE emails ADD COLUMN read INTEGER NOT NULL DEFAULT 0;
-         ALTER TABLE emails ADD COLUMN cc_addresses TEXT NOT NULL DEFAULT '';",
+     ALTER TABLE emails ADD COLUMN cc_addresses TEXT NOT NULL DEFAULT '';",
     ),
     // 4: the Code found in each Email, Emails Captured earlier included.
     Migration::Rust(add_codes),
@@ -320,7 +320,7 @@ impl Inbox {
                     .query_row(
                         &format!("SELECT {SUMMARY_COLUMNS}, raw_source FROM emails WHERE id = ?1"),
                         [id.0],
-                        |row| Ok((summary_from_row(row)?, row.get::<_, Vec<u8>>(11)?)),
+                        |row| Ok((summary_from_row(row)?, row.get::<_, Vec<u8>>("raw_source")?)),
                     )
                     .optional()?)
             })

@@ -26,6 +26,11 @@ use tokio::time::timeout;
 /// How long a test waits for any single network step before failing.
 pub const STEP_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// How long a test waits for the reply to an Email at the size limit: the
+/// core parses and stores 25 MiB before it replies, which takes seconds in a
+/// debug build on a busy CI runner (up to 3.5 s seen on Windows).
+pub const LARGE_EMAIL_TIMEOUT: Duration = Duration::from_secs(30);
+
 /// A core running on ephemeral SMTP and MCP ports with its own temporary data
 /// directory. Derefs to its [`CoreHandle`], so tests call the handle directly.
 pub struct TestCore {
@@ -205,10 +210,15 @@ impl SmtpClient {
     }
 
     pub async fn read_reply(&mut self) -> Reply {
+        self.read_reply_within(STEP_TIMEOUT).await
+    }
+
+    /// Reads a reply, waiting up to `wait` for each of its lines.
+    pub async fn read_reply_within(&mut self, wait: Duration) -> Reply {
         let mut lines = Vec::new();
         loop {
             let mut line = String::new();
-            let read = timeout(STEP_TIMEOUT, self.stream.read_line(&mut line))
+            let read = timeout(wait, self.stream.read_line(&mut line))
                 .await
                 .expect("reply timed out")
                 .expect("read reply");
@@ -234,13 +244,26 @@ impl SmtpClient {
     /// Runs a full transaction (MAIL, RCPT…, DATA) with `data` sent as-is,
     /// which must already be dot-stuffed and end with the `\r\n.\r\n` terminator.
     pub async fn send_transaction(&mut self, from: &str, to: &[&str], data: &[u8]) -> Reply {
+        self.send_transaction_within(from, to, data, STEP_TIMEOUT)
+            .await
+    }
+
+    /// [`Self::send_transaction`], waiting up to `wait` for the reply to the
+    /// data.
+    pub async fn send_transaction_within(
+        &mut self,
+        from: &str,
+        to: &[&str],
+        data: &[u8],
+        wait: Duration,
+    ) -> Reply {
         assert_eq!(self.command(&format!("MAIL FROM:<{from}>")).await.code, 250);
         for rcpt in to {
             assert_eq!(self.command(&format!("RCPT TO:<{rcpt}>")).await.code, 250);
         }
         assert_eq!(self.command("DATA").await.code, 354);
         self.write(data).await;
-        self.read_reply().await
+        self.read_reply_within(wait).await
     }
 
     /// Has the core Capture `raw_source` (CRLF lines, none starting with a

@@ -3,7 +3,9 @@
 
 mod common;
 
-use common::{SmtpClient, TestCore, lettre_transport, send_through, send_with_lettre};
+use common::{
+    LARGE_EMAIL_TIMEOUT, SmtpClient, TestCore, lettre_transport, send_through, send_with_lettre,
+};
 use lettre::Message;
 use lettre::message::header::ContentTransferEncoding;
 use lettre::transport::smtp::authentication::{Credentials, Mechanism};
@@ -206,7 +208,12 @@ async fn an_email_exactly_at_the_size_limit_is_captured() {
     let at_limit = [raw_source_of_size(SIZE_LIMIT), b".\r\n".to_vec()].concat();
 
     let reply = smtp
-        .send_transaction("app@acme.test", &["alice@example.com"], &at_limit)
+        .send_transaction_within(
+            "app@acme.test",
+            &["alice@example.com"],
+            &at_limit,
+            LARGE_EMAIL_TIMEOUT,
+        )
         .await;
 
     assert_eq!(reply.code, 250);

@@ -6,7 +6,7 @@ mod common;
 use std::time::{Duration, Instant, SystemTime};
 
 use chrono::{DateTime, SecondsFormat, Utc};
-use common::{Agent, SmtpClient, TestCore};
+use common::{Agent, SmtpClient, TestCore, WAIT_CALL_TIMEOUT};
 use sendbox_core::Config;
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -22,9 +22,11 @@ async fn capture(core: &TestCore, sender: &str, subject: &str) {
 }
 
 /// The Email `wait_for_email` returns for `arguments`, or `None` if none
-/// arrived in time.
+/// arrived in time. The call lasts as long as the Captures it waits for.
 async fn wait_for_email(agent: &Agent, arguments: Value) -> Option<Value> {
-    let mut waited = agent.call_ok("wait_for_email", arguments).await;
+    let mut waited = agent
+        .call_ok_within("wait_for_email", arguments, WAIT_CALL_TIMEOUT)
+        .await;
     match waited["email"].take() {
         Value::Null => None,
         email => Some(email),
@@ -35,23 +37,25 @@ async fn wait_for_email(agent: &Agent, arguments: Value) -> Option<Value> {
 async fn a_wait_returns_the_next_matching_email_as_soon_as_it_is_captured() {
     let core = TestCore::start().await;
     let agent = core.agent().await;
-    let started = Instant::now();
 
-    let (email, ()) = tokio::join!(
+    let (email, captured) = tokio::join!(
         wait_for_email(&agent, json!({ "subject": "verify" })),
         async {
             tokio::time::sleep(WAIT_STARTED).await;
             capture(&core, "app@acme.test", "Welcome").await;
             capture(&core, "app@acme.test", "Verify your Email").await;
+            Instant::now()
         },
     );
 
+    // From the Capture, which may be slow on a busy runner, not from the
+    // start of the test.
+    let after_capture = captured.elapsed();
     let email = email.expect("the Email arrived");
     assert_eq!(email["subject"], "Verify your Email");
     assert!(
-        started.elapsed() < Duration::from_secs(2),
-        "returned on Capture, not after the 30 s timeout: {:?}",
-        started.elapsed()
+        after_capture < Duration::from_secs(2),
+        "returned on Capture, not after the 30 s timeout: {after_capture:?} after it"
     );
 }
 

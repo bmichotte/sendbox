@@ -14,8 +14,10 @@ mod codes;
 mod core_events;
 mod detail;
 mod inbox;
+mod language;
 mod listeners;
 mod settings;
+mod strings;
 mod tray;
 mod updater;
 mod updates;
@@ -62,7 +64,8 @@ fn main() {
             settings::set_settings,
             settings::launch_at_login,
             settings::set_launch_at_login,
-            listeners::listeners
+            listeners::listeners,
+            language::language
         ])
         .setup(|app| {
             // No Dock icon. `LSUIElement` in Info.plist avoids the flash at launch
@@ -72,6 +75,8 @@ fn main() {
             #[cfg(target_os = "macos")]
             app.set_menu(window::macos_app_menu(app.handle())?)?;
             let settings = settings::load(app.handle());
+            // First: everything shown from here on speaks it.
+            language::set(app.handle(), settings.language());
             app.manage(settings.code_settings());
             // The tray first, so that it shows the Unread count from the start.
             tray::create(app.handle())?;

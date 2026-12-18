@@ -5,7 +5,8 @@ use tauri::{AppHandle, Manager, WebviewWindow};
 
 /// The label of the Inbox window declared in `tauri.conf.json`.
 pub const MAIN: &str = "main";
-/// The label of the Settings window declared in `tauri.conf.json`.
+/// The label of the Settings window declared in `tauri.conf.json`. Its
+/// title is set in the language Sendbox speaks (see `language.rs`).
 pub const SETTINGS: &str = "settings";
 
 /// Hides the window if it is in front of the user, brings it there otherwise.

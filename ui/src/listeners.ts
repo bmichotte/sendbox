@@ -3,8 +3,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { useEffect, useState } from "react";
-import { stopListening } from "./live";
+import { useShellValue } from "./live";
 
 /** Mirrors `Status` in the shell. */
 export type ListenerStatus =
@@ -31,30 +30,5 @@ export function onListenersChanged(handler: (listeners: Listeners) => void): Pro
 
 /** The listeners' status, kept up to date; null until known, or while the core is not running. */
 export function useListeners(): Listeners | null {
-  const [listeners, setListeners] = useState<Listeners | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    let changes = 0;
-    const listening = onListenersChanged((next) => {
-      changes++;
-      if (active) setListeners(next);
-    });
-    // Asked once listening, so that no change slips in between; a change
-    // heard while asking is newer than the answer.
-    listening
-      .then(() => {
-        const heard = changes;
-        return getListeners().then((current) => {
-          if (active && changes === heard) setListeners(current);
-        });
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-      stopListening(listening);
-    };
-  }, []);
-
-  return listeners;
+  return useShellValue(getListeners, onListenersChanged);
 }

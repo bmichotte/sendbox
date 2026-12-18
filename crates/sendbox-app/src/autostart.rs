@@ -36,6 +36,7 @@ mod macos {
     use tauri::Manager;
 
     use super::{AppHandle, LaunchAtLogin};
+    use crate::{language, strings};
 
     pub fn get(app: &AppHandle) -> Result<LaunchAtLogin, String> {
         let legacy_agent = legacy_agent(app).is_some_and(|plist| plist.exists());
@@ -59,9 +60,10 @@ mod macos {
         if let Err(error) = changed
             && !is_as_asked(enabled, status)
         {
-            let change = if enabled { "turn on" } else { "turn off" };
-            return Err(format!(
-                "Sendbox could not {change} launch at login: {error}"
+            return Err(strings::settings::launch_at_login_failed(
+                language::current(),
+                enabled,
+                error,
             ));
         }
         // macOS waits for the user to allow it: take them where they do. The
@@ -77,10 +79,13 @@ mod macos {
             return Ok(());
         };
         match std::fs::remove_file(&plist) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(format!(
-                "Sendbox could not remove its old launch agent {}: {error}",
-                plist.display()
-            )),
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                Err(strings::settings::legacy_agent_not_removed(
+                    language::current(),
+                    plist.display(),
+                    error,
+                ))
+            }
             _ => Ok(()),
         }
     }
@@ -160,12 +165,12 @@ mod plugin {
     use tauri_plugin_autostart::ManagerExt as _;
 
     use super::{AppHandle, LaunchAtLogin};
+    use crate::{language, strings};
 
     pub fn get(app: &AppHandle) -> Result<LaunchAtLogin, String> {
-        let enabled = app
-            .autolaunch()
-            .is_enabled()
-            .map_err(|error| error.to_string())?;
+        let enabled = app.autolaunch().is_enabled().map_err(|error| {
+            strings::settings::launch_at_login_unknown(language::current(), error)
+        })?;
         Ok(if enabled {
             LaunchAtLogin::On
         } else {
@@ -180,6 +185,8 @@ mod plugin {
         } else {
             autostart.disable()
         }
-        .map_err(|error| error.to_string())
+        .map_err(|error| {
+            strings::settings::launch_at_login_failed(language::current(), enabled, error)
+        })
     }
 }

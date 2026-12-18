@@ -16,7 +16,8 @@ use tauri::{AppHandle, Manager, State};
 use crate::autostart::{self, LaunchAtLogin};
 use crate::codes::CodeSettings;
 use crate::inbox::Core;
-use crate::updater;
+use crate::language::{self, LanguageSetting};
+use crate::{strings, updater};
 
 const SETTINGS_FILE: &str = "settings.json";
 
@@ -40,12 +41,15 @@ pub struct Settings {
     copy_codes: bool,
     /// Whether Sendbox checks for an update at launch and every 24 hours.
     check_for_updates: bool,
+    /// The language Sendbox speaks: the system's, or the one chosen.
+    language: LanguageSetting,
 }
 
 impl Default for Settings {
     /// The core's defaults, Code notifications on, Codes not copied (a
-    /// copy replaces what the user had copied), and update checks on. A
-    /// file from before update checks reads as on.
+    /// copy replaces what the user had copied), update checks on, and the
+    /// system's language. A file from before update checks reads as on, one
+    /// from before the Language setting as the system's language.
     fn default() -> Self {
         let defaults = Config::new(PathBuf::new());
         let port = |port| NonZeroU16::new(port).expect("a default port is not 0");
@@ -57,6 +61,7 @@ impl Default for Settings {
             notify_codes: true,
             copy_codes: false,
             check_for_updates: true,
+            language: LanguageSetting::System,
         }
     }
 }
@@ -76,6 +81,11 @@ impl Settings {
     /// Whether Sendbox checks for updates by itself.
     pub fn check_for_updates(&self) -> bool {
         self.check_for_updates
+    }
+
+    /// The language Sendbox speaks, as the user set it.
+    pub fn language(&self) -> LanguageSetting {
+        self.language
     }
 
     /// The core config these settings give, with the Inbox in `data_dir`.
@@ -127,7 +137,7 @@ fn save(app: &AppHandle, settings: &Settings) -> Result<(), String> {
         std::fs::write(&written, json)?;
         std::fs::rename(&written, &path)
     };
-    write().map_err(|error| format!("Sendbox could not save its settings: {error}"))
+    write().map_err(|error| strings::settings::not_saved(language::current(), error))
 }
 
 /// The saved settings.
@@ -138,7 +148,8 @@ pub async fn get_settings(app: AppHandle) -> Settings {
 
 /// Saves `settings` and applies them at once: a new port moves its
 /// listener, a lower Retention limit prunes the Inbox, the next Code
-/// notifies and is copied or not, and update checks start or stop.
+/// notifies and is copied or not, update checks start or stop, and
+/// everything speaks the new language.
 #[tauri::command]
 pub async fn set_settings(
     app: AppHandle,
@@ -147,6 +158,7 @@ pub async fn set_settings(
     settings: Settings,
 ) -> Result<(), String> {
     save(&app, &settings)?;
+    language::set(&app, settings.language);
     codes.update(settings.code_settings());
     updater::set_automatic(&app, settings.check_for_updates);
     // Without a running core, the settings apply when it next starts.
@@ -168,4 +180,58 @@ pub async fn launch_at_login(app: AppHandle) -> Result<LaunchAtLogin, String> {
 #[tauri::command]
 pub async fn set_launch_at_login(app: AppHandle, enabled: bool) -> Result<(), String> {
     autostart::set(&app, enabled)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::language::Lang;
+
+    /// A settings file as Sendbox 0.2.0 wrote it, before the Language setting.
+    const BEFORE_LANGUAGE: &str = r#"{
+  "smtpPort": 2525,
+  "mcpPort": 2526,
+  "retentionLimit": 1000,
+  "mcpMarksRead": false,
+  "notifyCodes": true,
+  "copyCodes": false,
+  "checkForUpdates": true
+}"#;
+
+    #[test]
+    fn a_settings_file_from_before_the_language_setting_follows_the_system() {
+        let settings: Settings = serde_json::from_str(BEFORE_LANGUAGE).unwrap();
+
+        assert_eq!(settings.language(), LanguageSetting::System);
+    }
+
+    #[test]
+    fn the_chosen_language_is_saved_as_its_code_and_read_back() {
+        let file = BEFORE_LANGUAGE.replace('}', r#", "language": "fr"}"#);
+        let settings: Settings = serde_json::from_str(&file).unwrap();
+        assert_eq!(settings.language(), LanguageSetting::Chosen(Lang::Fr));
+
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(saved["language"], "fr");
+    }
+
+    #[test]
+    fn a_language_this_version_does_not_speak_follows_the_system_and_keeps_the_other_settings() {
+        // Written by a later version that speaks German, say.
+        let file = BEFORE_LANGUAGE.replace('}', r#", "language": "de"}"#);
+
+        let settings: Settings = serde_json::from_str(&file).unwrap();
+
+        assert_eq!(settings.language(), LanguageSetting::System);
+        assert_eq!(settings.smtp_port.get(), 2525);
+    }
+
+    #[test]
+    fn system_is_saved_as_system() {
+        let settings: Settings = serde_json::from_str(BEFORE_LANGUAGE).unwrap();
+
+        let saved = serde_json::to_value(&settings).unwrap();
+
+        assert_eq!(saved["language"], "system");
+    }
 }

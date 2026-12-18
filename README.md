@@ -43,7 +43,7 @@ Sendbox also embeds an [MCP](https://modelcontextprotocol.io) server. Claude Cod
   - attachments you can save to disk.
 - **Unread state**: Unread Emails are bold, and the Unread count shows on the tray icon.
 - **Tray menu**: Open, Clear all, Settings, Check for updates, Quit, and Update to the new version when one is out. A left-click toggles the window.
-- **Settings**: ports, Retention limit, launch at login, whether agent reads mark Emails as read, Code notifications, Code copies and automatic update checks. Changes apply live, without a restart.
+- **Settings**: language (English or French), ports, Retention limit, launch at login, whether agent reads mark Emails as read, Code notifications, Code copies and automatic update checks. Changes apply live, without a restart.
 - **Codes**: Sendbox finds the one-time code (verification code, OTP) in each Email. It reads, in order, an `OTP-Token` header, a final `@example.com #123456` line, then a number or code next to words like "code" or "verification" in the subject or the body. It skips prices, dates, times, phone numbers, order numbers and numbers in links, since a missed Code is better than a wrong one. A system notification shows each Code as it arrives, and Sendbox can put it on the clipboard for 90 seconds.
 - **MCP tools**: `list_emails`, `get_email`, `wait_for_email` and `delete_emails`.
 - **Updates**: Sendbox checks for a new release at launch and every 24 hours (an hour after a check that failed), and offers it in the tray menu. It installs it only when you choose to, once its signature checks out, then restarts.
@@ -185,6 +185,7 @@ Open **Settings…** from the tray menu. Changes apply immediately; nothing need
 
 | Setting | Default | Notes |
 | --- | --- | --- |
+| Language | System | **System** speaks French on a French macOS or Windows, English otherwise; **English** or **Français** overrides it. The windows, the tray menu, notifications and dialogs switch at once. What the OS draws itself, such as the buttons of the panel that saves an attachment, keeps the system's language. The MCP tools always answer in English. |
 | SMTP port | `1025` | Changing it moves the listener live. |
 | MCP port | `1026` | Same. |
 | Retention limit | `1000` | Above the limit, the oldest Emails are pruned, read or not. Lowering it prunes immediately. |
@@ -261,7 +262,7 @@ npm test              # the release scripts
 | Path | What it is |
 | --- | --- |
 | `crates/sendbox-core` | All behaviour: SMTP Capture, the SQLite Inbox, Email views, Sender tabs, Retention and the MCP server. It has no Tauri dependency. |
-| `crates/sendbox-app` | The thin Tauri 2 shell: tray, windows, settings persistence and plugins. |
+| `crates/sendbox-app` | The thin Tauri 2 shell: tray, windows, settings persistence, plugins, the language and the shell's strings (`strings.rs`). |
 | `ui/` | The React + TypeScript + Tailwind UI. It renders what the core gives it and holds no business logic. |
 | `GLOSSARY.md` | The domain vocabulary: Capture, Code, Email, Inbox, Sender tab, Unread, Retention limit. |
 | `docs/adr/` | Architecture decisions: [MCP embedded over HTTP](docs/adr/0001-mcp-embedded-over-http.md), [Tauri and Rust over Electron](docs/adr/0002-tauri-and-rust-over-electron.md), [updates on the user's go-ahead](docs/adr/0003-updates-on-the-users-go-ahead.md). |
@@ -272,7 +273,7 @@ Maintainers: see [docs/releasing.md](docs/releasing.md) to cut a release.
 
 ## Contributing
 
-Issues and pull requests are welcome. For anything bigger than a small fix, please open an issue first to discuss it. Before sending a PR, run the checks above, and keep to the glossary's vocabulary in code, UI text and docs.
+Issues and pull requests are welcome. For anything bigger than a small fix, please open an issue first to discuss it. Before sending a PR, run the checks above, and keep to the glossary's vocabulary in code, UI text and docs. Every string the user sees has an English and a French version: the windows' in `ui/src/i18n/en.ts` and `fr.ts`, the shell's in `crates/sendbox-app/src/strings.rs`.
 
 ## Acknowledgements
 

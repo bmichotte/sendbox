@@ -1,8 +1,12 @@
 import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
+import type { Strings } from "./i18n/en";
+import { Rich } from "./i18n/rich";
+import { LANGUAGE_NAMES, useStrings } from "./language";
 import { type ListenerStatus, useListeners } from "./listeners";
 import { stopListening } from "./live";
 import {
   getSettings,
+  type LanguageSetting,
   type LaunchAtLogin,
   launchAtLogin,
   onWindowFocused,
@@ -17,6 +21,7 @@ export function SettingsWindow() {
   const [atLogin, setAtLogin] = useState<LaunchAtLogin | null>(null);
   const [error, setError] = useState<string | null>(null);
   const listeners = useListeners();
+  const t = useStrings();
 
   useEffect(() => {
     let active = true;
@@ -53,88 +58,78 @@ export function SettingsWindow() {
     <div className="flex h-screen flex-col gap-5 overflow-y-auto bg-white p-5 text-sm text-neutral-900 dark:bg-neutral-900 dark:text-neutral-100">
       {settings !== null && (
         <>
+          <LanguageField
+            value={settings.language}
+            onChange={(language) => save({ ...settings, language })}
+          />
           <NumberField
             // A new saved value resets the field to it.
             key={`smtp-port-${settings.smtpPort}`}
-            label="SMTP port"
+            label={t.settings.smtpPort.label}
             saved={settings.smtpPort}
             max={65535}
-            error={portInUse(listeners?.smtp)}
+            error={portInUse(listeners?.smtp, t)}
             onApply={(smtpPort) => save({ ...settings, smtpPort })}
           >
-            Apps send their Emails to <code className="font-mono">127.0.0.1</code> on this port,
-            without TLS.
+            <Rich text={t.settings.smtpPort.description("127.0.0.1")} />
           </NumberField>
           <NumberField
             key={`mcp-port-${settings.mcpPort}`}
-            label="MCP port"
+            label={t.settings.mcpPort.label}
             saved={settings.mcpPort}
             max={65535}
-            error={portInUse(listeners?.mcp)}
+            error={portInUse(listeners?.mcp, t)}
             onApply={(mcpPort) => save({ ...settings, mcpPort })}
           >
-            Agents connect to{" "}
-            <code className="font-mono">http://127.0.0.1:{settings.mcpPort}/mcp</code>.
+            <Rich text={t.settings.mcpPort.description(`http://127.0.0.1:${settings.mcpPort}/mcp`)} />
           </NumberField>
           <NumberField
             key={`retention-limit-${settings.retentionLimit}`}
-            label="Retention limit"
-            unit="Emails"
+            label={t.settings.retentionLimit.label}
+            unit={t.settings.retentionLimit.unit}
             saved={settings.retentionLimit}
             onApply={(retentionLimit) => save({ ...settings, retentionLimit })}
           >
-            The Inbox keeps at most this many Emails: beyond it, the oldest are deleted, read or
-            not. Lowering it deletes them right away.
+            {t.settings.retentionLimit.description}
           </NumberField>
           <Toggle
-            label="MCP reads mark Emails as read"
+            label={t.settings.mcpMarksRead.label}
             checked={settings.mcpMarksRead}
             onChange={(mcpMarksRead) => save({ ...settings, mcpMarksRead })}
           >
-            An Email an agent reads over MCP is no longer Unread.
+            {t.settings.mcpMarksRead.description}
           </Toggle>
           <Toggle
-            label="Notify when an Email has a Code"
+            label={t.settings.notifyCodes.label}
             checked={settings.notifyCodes}
             onChange={(notifyCodes) => save({ ...settings, notifyCodes })}
           >
-            A system notification shows the Code (a verification code, say) with the Email's
-            sender and subject. Clicking it when it appears opens the Email. Emails without a Code
-            don't notify.
+            {t.settings.notifyCodes.description}
           </Toggle>
           <Toggle
-            label="Copy Codes to the clipboard"
+            label={t.settings.copyCodes.label}
             checked={settings.copyCodes}
             onChange={(copyCodes) => save({ ...settings, copyCodes })}
           >
-            Each Code goes on the clipboard, ready to paste, in place of what you had copied. After
-            90 seconds, or when Sendbox quits, it comes off: the text you had copied comes back, or
-            the clipboard is emptied if it held something else or a password. If you copied
-            something since, it stays.
+            {t.settings.copyCodes.description}
           </Toggle>
           <Toggle
-            label="Check for updates automatically"
+            label={t.settings.checkForUpdates.label}
             checked={settings.checkForUpdates}
             onChange={(checkForUpdates) => save({ ...settings, checkForUpdates })}
           >
-            At launch and every 24 hours, Sendbox asks GitHub whether a newer version is out and
-            offers it in the tray menu. Nothing is downloaded or installed until you choose to
-            update. Check for updates… in the tray menu works either way.
+            {t.settings.checkForUpdates.description}
           </Toggle>
         </>
       )}
       <Toggle
-        label="Launch at login"
+        label={t.settings.launchAtLogin.label}
         checked={atLogin === "on"}
         disabled={atLogin === null}
-        error={
-          atLogin === "needsApproval"
-            ? "macOS waits for you to allow Sendbox in System Settings › General › Login Items."
-            : null
-        }
+        error={atLogin === "needsApproval" ? t.settings.launchAtLogin.needsApproval : null}
         onChange={saveAtLogin}
       >
-        Start Sendbox when you log in.
+        {t.settings.launchAtLogin.description}
       </Toggle>
       {error !== null && (
         <p role="alert" className="text-xs text-red-600 dark:text-red-400">
@@ -146,10 +141,43 @@ export function SettingsWindow() {
 }
 
 /** What the Settings window says under a port another program holds; null if it listens. */
-function portInUse(status: ListenerStatus | undefined): string | null {
-  return status?.state === "portInUse"
-    ? `Port ${status.port} is in use. Choose another port, or Apply again once it is free.`
-    : null;
+function portInUse(status: ListenerStatus | undefined, t: Strings): string | null {
+  return status?.state === "portInUse" ? t.settings.portInUse(status.port) : null;
+}
+
+/** System, then each language Sendbox speaks by its own name; applied as soon as chosen. */
+function LanguageField({
+  value,
+  onChange,
+}: {
+  value: LanguageSetting;
+  onChange: (value: LanguageSetting) => void;
+}) {
+  const t = useStrings();
+  const id = useId();
+
+  return (
+    <div>
+      <label htmlFor={id} className="font-medium">
+        {t.settings.language.label}
+      </label>
+      <select
+        id={id}
+        value={value}
+        onChange={(event) => onChange(event.target.value as LanguageSetting)}
+        className="mt-1.5 block rounded-md border border-neutral-300 bg-white px-2 py-1 dark:border-neutral-700 dark:bg-neutral-800"
+      >
+        <option value="system">{t.settings.language.system}</option>
+        {LANGUAGE_NAMES.map(({ lang, name }) => (
+          // Its own name, read out in its own language.
+          <option key={lang} value={lang} lang={lang}>
+            {name}
+          </option>
+        ))}
+      </select>
+      <p className="mt-1.5 text-xs text-neutral-500">{t.settings.language.description}</p>
+    </div>
+  );
 }
 
 /**
@@ -166,7 +194,8 @@ function NumberField({
   children,
 }: {
   label: string;
-  unit?: string;
+  /** The unit after the field, for the number in it. */
+  unit?: (value: number) => string;
   saved: number;
   max?: number;
   error?: string | null;
@@ -175,6 +204,7 @@ function NumberField({
 }) {
   const [draft, setDraft] = useState(String(saved));
   const id = useId();
+  const t = useStrings();
   const apply = (event: FormEvent) => {
     event.preventDefault();
     onApply(Number(draft));
@@ -198,14 +228,14 @@ function NumberField({
           onChange={(event) => setDraft(event.target.value)}
           className="w-24 rounded-md border border-neutral-300 bg-white px-2 py-1 tabular-nums aria-[invalid=true]:border-red-500 dark:border-neutral-700 dark:bg-neutral-800"
         />
-        {unit !== undefined && <span>{unit}</span>}
+        {unit !== undefined && <span>{unit(Number(draft))}</span>}
         <button
           type="submit"
           // With an error, applying the same value tries it again.
           disabled={draft === String(saved) && error === null}
           className="ml-auto rounded-md border border-neutral-300 px-3 py-1 font-medium enabled:hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:enabled:hover:bg-neutral-800"
         >
-          Apply
+          {t.settings.apply}
         </button>
       </div>
       {error !== null && (

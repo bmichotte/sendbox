@@ -11,10 +11,12 @@ import {
   type SenderTabKey,
   type Tabs,
 } from "./inbox";
+import { type Lang, Rich, useLanguage, useStrings } from "./language";
 import { useListeners } from "./listeners";
 import { type Loaded, stopListening } from "./live";
 
 export function App() {
+  const t = useStrings().inbox;
   const tabs = useLive(listTabs, "tabs");
   // null for "All".
   const [tab, setTab] = useState<SenderTabKey | null>(null);
@@ -65,7 +67,7 @@ export function App() {
     <div className="flex h-screen flex-col bg-white text-sm text-neutral-900 dark:bg-neutral-900 dark:text-neutral-100">
       <header className="flex items-baseline justify-between gap-4 border-b border-neutral-200 px-4 py-3 dark:border-neutral-800">
         <h1 className="text-base font-semibold">
-          Inbox
+          {t.title}
           {emails.status === "ready" && (
             <span className="ml-2 font-normal text-neutral-500 tabular-nums">
               {emails.value.length}
@@ -75,21 +77,21 @@ export function App() {
         <div className="flex items-baseline gap-4">
           {smtp?.state === "running" && (
             <p className="text-xs text-neutral-500">
-              SMTP on <code className="font-mono">127.0.0.1:{smtp.port}</code>
+              <Rich text={t.smtpOn(`127.0.0.1:${smtp.port}`)} />
             </p>
           )}
           {smtp?.state === "portInUse" && (
             <p role="alert" className="text-xs text-red-600 dark:text-red-400">
-              SMTP port {smtp.port} in use: choose another in Settings
+              {t.smtpPortInUse(smtp.port)}
             </p>
           )}
           <button
             type="button"
             disabled={inboxIsEmpty}
             onClick={clearInbox}
-            className="rounded border border-neutral-300 px-2 py-0.5 text-xs hover:bg-neutral-100 disabled:opacity-40 disabled:hover:bg-transparent dark:border-neutral-700 dark:hover:bg-neutral-800"
+            className="shrink-0 rounded border border-neutral-300 px-2 py-0.5 text-xs hover:bg-neutral-100 disabled:opacity-40 disabled:hover:bg-transparent dark:border-neutral-700 dark:hover:bg-neutral-800"
           >
-            Clear all…
+            {t.clearAll}
           </button>
         </div>
       </header>
@@ -143,14 +145,15 @@ function TabBar({
   current: SenderTabKey | null;
   onChoose: (tab: SenderTabKey | null) => void;
 }) {
+  const t = useStrings();
   return (
     <nav
       role="tablist"
-      aria-label="Senders"
+      aria-label={t.inbox.senders}
       className="flex gap-1 overflow-x-auto border-b border-neutral-200 px-3 dark:border-neutral-800"
     >
       <TabButton selected={current === null} unread={tabs.unread} onClick={() => onChoose(null)}>
-        All
+        {t.inbox.all}
       </TabButton>
       {tabs.senders.map((sender) => (
         <TabButton
@@ -159,7 +162,7 @@ function TabBar({
           unread={sender.unread}
           onClick={() => onChoose({ address: sender.address })}
         >
-          {sender.address ?? <span className="italic">(no sender)</span>}
+          {sender.address ?? <span className="italic">{t.email.noSender}</span>}
         </TabButton>
       ))}
     </nav>
@@ -177,6 +180,7 @@ function TabButton({
   onClick: () => void;
   children: ReactNode;
 }) {
+  const t = useStrings().inbox;
   return (
     <button
       type="button"
@@ -192,8 +196,8 @@ function TabButton({
       {children}
       {unread > 0 && (
         <span className="rounded-full bg-neutral-200 px-1.5 text-xs font-semibold text-neutral-700 tabular-nums dark:bg-neutral-700 dark:text-neutral-200">
-          <span className="sr-only">Unread: </span>
-          {unread}
+          <span aria-hidden="true">{unread}</span>
+          <span className="sr-only">{t.unreadCount(unread)}</span>
         </span>
       )}
     </button>
@@ -202,12 +206,13 @@ function TabButton({
 
 /** Narrows the current tab to the Emails whose sender, recipients or subject contain the search. */
 function SearchBar({ search, onChange }: { search: string; onChange: (search: string) => void }) {
+  const t = useStrings().inbox;
   return (
     <div role="search" className="border-b border-neutral-200 px-4 py-2 dark:border-neutral-800">
       <input
         type="search"
-        aria-label="Search by sender, recipient or subject"
-        placeholder="Search sender, recipient or subject"
+        aria-label={t.searchLabel}
+        placeholder={t.searchPlaceholder}
         value={search}
         onChange={(event) => onChange(event.target.value)}
         className="w-full rounded border border-neutral-300 bg-transparent px-2 py-1 text-xs placeholder:text-neutral-400 dark:border-neutral-700"
@@ -232,21 +237,20 @@ function InboxBody({
   onOpen: (id: number) => void;
   onDelete: (id: number) => void;
 }) {
+  const t = useStrings().inbox;
   switch (emails.status) {
     case "loading":
       return null;
     case "failed":
-      return <Notice title="Not Capturing">{emails.reason}</Notice>;
+      return <Notice title={t.notCapturing}>{emails.reason}</Notice>;
     case "ready":
       if (emails.value.length === 0 && !inboxIsEmpty) {
-        return <Notice title="No matching Emails">No Email in this tab matches the search.</Notice>;
+        return <Notice title={t.noMatchTitle}>{t.noMatch}</Notice>;
       }
       if (emails.value.length === 0) {
         return (
-          <Notice title="No Emails yet">
-            Point your app's SMTP transport at{" "}
-            <code className="font-mono">127.0.0.1:{port ?? "…"}</code>, without TLS. Any sender,
-            recipient and credentials are accepted, and nothing is ever delivered.
+          <Notice title={t.emptyTitle}>
+            <Rich text={t.empty(`127.0.0.1:${port ?? "…"}`)} />
           </Notice>
         );
       }
@@ -310,6 +314,8 @@ function EmailListItem({
   onOpen: () => void;
   onDelete: () => void;
 }) {
+  const t = useStrings();
+  const lang = useLanguage();
   const receivedAt = new Date(email.receivedAt);
   // Unread Emails stand out in bold; the list follows live as they are read.
   const weight = email.read ? "font-normal" : "font-semibold";
@@ -331,32 +337,32 @@ function EmailListItem({
       >
         <div className="flex items-baseline gap-3">
           <span className={`min-w-0 flex-1 truncate ${weight}`}>
-            {!email.read && <span className="sr-only">Unread: </span>}
-            {email.sender ?? <span className="text-neutral-500 italic">(no sender)</span>}
+            {!email.read && <span className="sr-only">{t.inbox.unreadPrefix}</span>}
+            {email.sender ?? <span className="text-neutral-500 italic">{t.email.noSender}</span>}
           </span>
           <time
             className="shrink-0 text-xs text-neutral-500 tabular-nums"
             dateTime={receivedAt.toISOString()}
-            title={receivedAt.toLocaleString()}
+            title={receivedAt.toLocaleString(lang)}
           >
-            {formatReceivedAt(receivedAt)}
+            {formatReceivedAt(receivedAt, lang)}
           </time>
         </div>
         <div className={`truncate ${weight}`}>
-          {email.subject ?? <span className="text-neutral-500 italic">(no subject)</span>}
+          {email.subject ?? <span className="text-neutral-500 italic">{t.email.noSubject}</span>}
         </div>
         {email.to.length > 0 && (
-          <div className="truncate text-xs text-neutral-500">To: {email.to.join(", ")}</div>
+          <div className="truncate text-xs text-neutral-500">{t.inbox.to(email.to.join(", "))}</div>
         )}
       </button>
       {/* Out of sight until the row is hovered or the button focused. */}
       <button
         type="button"
         onClick={onDelete}
-        aria-label={`Delete ${email.subject ?? "this Email"}`}
+        aria-label={t.inbox.deleteLabel(email.subject)}
         className="mr-4 shrink-0 rounded px-1.5 text-xs text-neutral-500 opacity-0 group-hover:opacity-100 hover:bg-neutral-200 hover:text-red-600 focus-visible:opacity-100 dark:hover:bg-neutral-700 dark:hover:text-red-400"
       >
-        Delete
+        {t.inbox.delete}
       </button>
     </li>
   );
@@ -371,12 +377,12 @@ function Notice({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** The time alone for today's Emails, the day and time otherwise. */
-function formatReceivedAt(date: Date): string {
+/** The time alone for today's Emails, the day and time otherwise, as people write them in `lang`. */
+function formatReceivedAt(date: Date, lang: Lang): string {
   const today = new Date().toDateString() === date.toDateString();
   return today
-    ? date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" })
-    : date.toLocaleString(undefined, {
+    ? date.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+    : date.toLocaleString(lang, {
         year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
         month: "short",
         day: "numeric",

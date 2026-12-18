@@ -5,5 +5,13 @@
 	<!-- Menu bar only: no Dock icon, not even a flash at launch. -->
 	<key>LSUIElement</key>
 	<true/>
+	<!-- The languages Sendbox speaks: with the System language setting,
+	     what macOS draws itself (save panels, standard buttons) follows the
+	     system's language among them. -->
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>fr</string>
+	</array>
 </dict>
 </plist>

@@ -19,8 +19,9 @@ use tauri_plugin_dialog::{
 use tauri_plugin_updater::{Update, UpdaterExt};
 use tokio::sync::Notify;
 
+use crate::strings::{self, updater as text};
 use crate::updates::{Release, Report, UpdateItem, Updates};
-use crate::{codes, tray, window};
+use crate::{codes, language, tray, window};
 
 /// How long a check may wait for GitHub before it fails.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
@@ -29,9 +30,6 @@ const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 /// The longest the schedule sleeps before it reads the clock again: its
 /// timer stops while the Mac sleeps, the wall clock does not.
 const LOOK_AGAIN_AFTER: Duration = Duration::from_secs(15 * 60);
-/// What updating does, as both update confirmations say.
-const WHAT_UPDATING_DOES: &str = "Sendbox downloads the update, checks its signature, installs it \
-     and restarts. Capture stops for a moment.";
 
 impl Release for Update {
     fn version(&self) -> &str {
@@ -85,12 +83,10 @@ fn by_itself(automatic: bool) -> bool {
 /// and tells the user what it found.
 pub fn check_now(app: &AppHandle) {
     if tauri::is_dev() {
-        dialog(
-            app,
-            "This development build of Sendbox does not update itself.",
-        )
-        .title("Check for updates")
-        .show(|_| {});
+        let lang = language::current();
+        dialog(app, text::development_build(lang))
+            .title(text::check_for_updates_title(lang))
+            .show(|_| {});
         return;
     }
     let start = updates(app).check_now();
@@ -103,19 +99,19 @@ pub fn check_now(app: &AppHandle) {
 /// "Update to X.Y.Z…": asks the user to confirm, then installs `version`.
 pub fn offer(app: &AppHandle, version: &str) {
     let current = app.package_info().version.to_string();
-    let message =
-        format!("Update Sendbox to {version}? You have {current}.\n\n{WHAT_UPDATING_DOES}");
+    let message = text::confirm(language::current(), version, &current);
     confirm_update(app, version, message);
 }
 
 fn confirm_update(app: &AppHandle, version: &str, message: String) {
+    let lang = language::current();
     let version = version.to_owned();
     let confirmed = app.clone();
     dialog(app, message)
-        .title(format!("Update to {version}"))
+        .title(text::confirm_title(lang, &version))
         .buttons(MessageDialogButtons::OkCancelCustom(
-            "Update".to_owned(),
-            "Later".to_owned(),
+            text::update_button(lang).to_owned(),
+            text::later_button(lang).to_owned(),
         ))
         .show(move |update| {
             if update {
@@ -178,16 +174,11 @@ fn install(app: &AppHandle, version: &str) {
             Err(reason) => {
                 updates(&app).install_failed();
                 changed(&app);
-                dialog(
-                    &app,
-                    format!(
-                        "Sendbox could not update to {version}: {reason}. \
-                         It goes on as it was."
-                    ),
-                )
-                .title("Update failed")
-                .kind(MessageDialogKind::Error)
-                .show(|_| {});
+                let lang = language::current();
+                dialog(&app, text::install_failed(lang, &version, &reason))
+                    .title(text::install_failed_title(lang))
+                    .kind(MessageDialogKind::Error)
+                    .show(|_| {});
             }
         }
     });
@@ -207,63 +198,60 @@ async fn download_and_install(mut update: Update) -> Result<(), String> {
 
 /// Tells the user what the check they asked for found.
 fn tell(app: &AppHandle, report: Report) {
+    let lang = language::current();
     let current = app.package_info().version.to_string();
     match report {
         Report::UpToDate => {
-            dialog(app, format!("Sendbox {current} is the latest version."))
-                .title("Sendbox is up to date")
+            dialog(app, text::up_to_date(lang, &current))
+                .title(text::up_to_date_title(lang))
                 .show(|_| {});
         }
         Report::Available(version) => {
-            let message = format!(
-                "Sendbox {version} is available. You have {current}.\n\nUpdate now? \
-                 {WHAT_UPDATING_DOES}"
-            );
+            let message = text::available(lang, &version, &current);
             confirm_update(app, &version, message);
         }
         Report::Failed(reason) => {
-            dialog(
-                app,
-                format!("Sendbox could not check for updates: {reason}."),
-            )
-            .title("Check for updates")
-            .kind(MessageDialogKind::Error)
-            .show(|_| {});
+            dialog(app, text::check_failed(lang, &reason))
+                .title(text::check_for_updates_title(lang))
+                .kind(MessageDialogKind::Error)
+                .show(|_| {});
         }
     }
 }
 
 /// A dialog on the Inbox window: choosing a tray menu item does not bring
 /// a menu-bar app to the front, so a dialog on its own could open behind
-/// other apps.
+/// other apps. Its one button says OK in the language Sendbox speaks, not
+/// the system's.
 fn dialog(app: &AppHandle, message: impl Into<String>) -> MessageDialogBuilder<tauri::Wry> {
     window::show(app);
-    let dialog = app.dialog().message(message);
+    let ok = strings::ok(language::current()).to_owned();
+    let dialog = app
+        .dialog()
+        .message(message)
+        .buttons(MessageDialogButtons::OkCustom(ok));
     match window::main_window(app) {
         Some(window) => dialog.parent(&window),
         None => dialog,
     }
 }
 
-/// Why the updater failed, in words for the user.
+/// Why the updater failed, in words for the user, in the language Sendbox
+/// speaks now.
 fn reason(error: tauri_plugin_updater::Error) -> String {
     use tauri_plugin_updater::Error;
+    let lang = language::current();
     match error {
-        Error::Reqwest(error) if error.is_timeout() => "GitHub did not answer in time".to_owned(),
-        Error::Reqwest(error) if error.is_connect() => {
-            "GitHub could not be reached; check your connection".to_owned()
-        }
-        Error::ReleaseNotFound => "GitHub did not give the latest release".to_owned(),
+        Error::Reqwest(error) if error.is_timeout() => text::timed_out(lang).to_owned(),
+        Error::Reqwest(error) if error.is_connect() => text::unreachable(lang).to_owned(),
+        Error::ReleaseNotFound => text::release_not_found(lang).to_owned(),
         // Shown in backticks otherwise.
         Error::Network(message) => message,
         Error::Minisign(_)
         | Error::Base64(_)
         | Error::SignatureUtf8(_)
         | Error::SignedVersionMismatch { .. }
-        | Error::MissingSignedVersion => {
-            "the update's signature does not match Sendbox's update key, so it was refused"
-                .to_owned()
-        }
+        | Error::MissingSignedVersion => text::bad_signature(lang).to_owned(),
         // The sentence it goes into has its own full stop.
         error => error.to_string().trim_end_matches('.').to_owned(),
     }

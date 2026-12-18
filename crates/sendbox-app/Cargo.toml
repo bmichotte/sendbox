@@ -13,6 +13,8 @@ tauri-build = { version = "2", features = [] }
 sendbox-core = { path = "../sendbox-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# The OS preferred language, for the System language setting.
+sys-locale = "0.3"
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"

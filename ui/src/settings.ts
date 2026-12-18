@@ -3,6 +3,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import type { Lang } from "./language";
+
+/**
+ * The Language setting: "system" for the language of macOS or Windows, or the language chosen.
+ * Mirrors `LanguageSetting` in the shell.
+ */
+export type LanguageSetting = "system" | Lang;
 
 /** What the user sets in the Settings window. Mirrors `Settings` in the shell. */
 export interface Settings {
@@ -20,6 +27,8 @@ export interface Settings {
   copyCodes: boolean;
   /** Whether Sendbox checks for an update at launch and every 24 hours. */
   checkForUpdates: boolean;
+  /** The language Sendbox speaks. */
+  language: LanguageSetting;
 }
 
 /** Whether this page is the Settings window rather than the Inbox window. */
@@ -35,8 +44,9 @@ export function getSettings(): Promise<Settings> {
 
 /**
  * Saves `settings` and applies them at once: a new port moves its listener, a lower Retention
- * limit prunes the Inbox right away, the next Code notifies and is copied or not, and update
- * checks start or stop. A port in use is no error here: the listeners' status says so.
+ * limit prunes the Inbox right away, the next Code notifies and is copied or not, update checks
+ * start or stop, and both windows and the tray speak the new language. A port in use is no error
+ * here: the listeners' status says so.
  */
 export function setSettings(settings: Settings): Promise<void> {
   return invoke("set_settings", { settings });

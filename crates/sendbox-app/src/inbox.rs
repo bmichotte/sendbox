@@ -15,22 +15,26 @@ use tauri_plugin_dialog::{
 use tokio::sync::broadcast::Receiver;
 use tokio::sync::oneshot;
 
-use crate::{core_events, tray, window};
+use crate::strings::{self, inbox as text};
+use crate::{core_events, language, tray, window};
 
 /// Tells the UI to list the Inbox again.
 const INBOX_CHANGED: &str = "inbox-changed";
 
-/// The core as the window sees it: running, or the reason it could not start.
+/// The core as the window sees it: running, or the error it could not
+/// start with.
 pub enum Core {
     Running(CoreHandle),
     Failed(String),
 }
 
 impl Core {
+    /// The running core, or why there is none, in the language Sendbox
+    /// speaks now.
     pub fn handle(&self) -> Result<&CoreHandle, String> {
         match self {
             Core::Running(handle) => Ok(handle),
-            Core::Failed(reason) => Err(reason.clone()),
+            Core::Failed(error) => Err(text::not_capturing(language::current(), error)),
         }
     }
 }
@@ -41,7 +45,7 @@ impl Core {
 pub fn start(app: &AppHandle, config: Config) {
     let core = match tauri::async_runtime::block_on(sendbox_core::start(config)) {
         Ok(handle) => Core::Running(handle),
-        Err(error) => Core::Failed(format!("Sendbox could not start Capturing: {error}")),
+        Err(error) => Core::Failed(error.to_string()),
     };
     // Subscribed before the core is managed, so no event is missed; forwarded
     // after, so the task can count Unread Emails through the managed core.
@@ -246,9 +250,11 @@ pub fn ask_to_clear_all(app: &AppHandle) {
                 Err(reason) => Err(reason),
             };
             if let Err(reason) = cleared {
+                let lang = language::current();
                 app.dialog()
-                    .message(format!("The Inbox could not be cleared: {reason}"))
+                    .message(text::not_cleared(lang, &reason))
                     .kind(MessageDialogKind::Error)
+                    .buttons(MessageDialogButtons::OkCustom(strings::ok(lang).to_owned()))
                     .show(|_| {});
             }
         });
@@ -257,12 +263,13 @@ pub fn ask_to_clear_all(app: &AppHandle) {
 
 /// The confirmation both Clear alls ask for, worded once.
 fn clear_all_dialog(app: &AppHandle) -> MessageDialogBuilder<tauri::Wry> {
+    let lang = language::current();
     app.dialog()
-        .message("Delete every Email in the Inbox? This cannot be undone.")
-        .title("Clear all Emails?")
+        .message(text::clear_all_message(lang))
+        .title(text::clear_all_title(lang))
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::OkCancelCustom(
-            "Clear all".to_string(),
-            "Cancel".to_string(),
+            text::clear_all_button(lang).to_owned(),
+            text::cancel(lang).to_owned(),
         ))
 }

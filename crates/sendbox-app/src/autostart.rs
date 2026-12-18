@@ -36,6 +36,8 @@ mod macos {
     use tauri::Manager;
 
     use super::{AppHandle, LaunchAtLogin};
+    use crate::language;
+    use crate::strings::settings as strings;
 
     pub fn get(app: &AppHandle) -> Result<LaunchAtLogin, String> {
         let legacy_agent = legacy_agent(app).is_some_and(|plist| plist.exists());
@@ -59,9 +61,10 @@ mod macos {
         if let Err(error) = changed
             && !is_as_asked(enabled, status)
         {
-            let change = if enabled { "turn on" } else { "turn off" };
-            return Err(format!(
-                "Sendbox could not {change} launch at login: {error}"
+            return Err(strings::launch_at_login_failed(
+                language::current(),
+                enabled,
+                &error.to_string(),
             ));
         }
         // macOS waits for the user to allow it: take them where they do. The
@@ -77,10 +80,13 @@ mod macos {
             return Ok(());
         };
         match std::fs::remove_file(&plist) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(format!(
-                "Sendbox could not remove its old launch agent {}: {error}",
-                plist.display()
-            )),
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                Err(strings::legacy_agent_not_removed(
+                    language::current(),
+                    &plist.display().to_string(),
+                    &error.to_string(),
+                ))
+            }
             _ => Ok(()),
         }
     }

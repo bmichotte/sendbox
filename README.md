@@ -43,7 +43,7 @@ Sendbox also embeds an [MCP](https://modelcontextprotocol.io) server. Claude Cod
   - attachments you can save to disk.
 - **Unread state**: Unread Emails are bold, and the Unread count shows on the tray icon.
 - **Tray menu**: Open, Clear all, Settings, Check for updates, Quit, and Update to the new version when one is out. A left-click toggles the window.
-- **Settings**: ports, Retention limit, launch at login, whether agent reads mark Emails as read, Code notifications, Code copies and automatic update checks. Changes apply live, without a restart.
+- **Settings**: language (English or French), ports, Retention limit, launch at login, whether agent reads mark Emails as read, Code notifications, Code copies and automatic update checks. Changes apply live, without a restart.
 - **Codes**: Sendbox finds the one-time code (verification code, OTP) in each Email. It reads, in order, an `OTP-Token` header, a final `@example.com #123456` line, then a number or code next to words like "code" or "verification" in the subject or the body. It skips prices, dates, times, phone numbers, order numbers and numbers in links, since a missed Code is better than a wrong one. A system notification shows each Code as it arrives, and Sendbox can put it on the clipboard for 90 seconds.
 - **MCP tools**: `list_emails`, `get_email`, `wait_for_email` and `delete_emails`.
 - **Updates**: Sendbox checks for a new release at launch and every 24 hours (an hour after a check that failed), and offers it in the tray menu. It installs it only when you choose to, once its signature checks out, then restarts.
@@ -185,6 +185,7 @@ Open **Settings…** from the tray menu. Changes apply immediately; nothing need
 
 | Setting | Default | Notes |
 | --- | --- | --- |
+| Language | System | **System** speaks French on a French macOS or Windows, English otherwise; **English** or **Français** overrides it. The windows, the tray menu, notifications and dialogs switch at once. The MCP tools always answer in English. |
 | SMTP port | `1025` | Changing it moves the listener live. |
 | MCP port | `1026` | Same. |
 | Retention limit | `1000` | Above the limit, the oldest Emails are pruned, read or not. Lowering it prunes immediately. |

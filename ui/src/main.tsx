@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { LanguageProvider } from "./language";
 import { SettingsWindow } from "./SettingsWindow";
 import { isSettingsWindow } from "./settings";
 import "./index.css";
@@ -10,6 +11,8 @@ const Root = isSettingsWindow() ? SettingsWindow : App;
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <Root />
+    <LanguageProvider>
+      <Root />
+    </LanguageProvider>
   </StrictMode>,
 );

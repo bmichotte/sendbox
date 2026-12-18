@@ -3712,7 +3712,7 @@ dependencies = [
 
 [[package]]
 name = "sendbox-app"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "arboard",
  "clipboard-win",
@@ -3737,7 +3737,7 @@ dependencies = [
 
 [[package]]
 name = "sendbox-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "axum",
  "base64 0.23.1",

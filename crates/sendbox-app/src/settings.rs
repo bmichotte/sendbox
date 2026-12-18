@@ -137,7 +137,7 @@ fn save(app: &AppHandle, settings: &Settings) -> Result<(), String> {
         std::fs::write(&written, json)?;
         std::fs::rename(&written, &path)
     };
-    write().map_err(|error| strings::settings::not_saved(language::current(), &error.to_string()))
+    write().map_err(|error| strings::settings::not_saved(language::current(), error))
 }
 
 /// The saved settings.
@@ -213,6 +213,17 @@ mod tests {
 
         let saved = serde_json::to_value(&settings).unwrap();
         assert_eq!(saved["language"], "fr");
+    }
+
+    #[test]
+    fn a_language_this_version_does_not_speak_follows_the_system_and_keeps_the_other_settings() {
+        // Written by a later version that speaks German, say.
+        let file = BEFORE_LANGUAGE.replace('}', r#", "language": "de"}"#);
+
+        let settings: Settings = serde_json::from_str(&file).unwrap();
+
+        assert_eq!(settings.language(), LanguageSetting::System);
+        assert_eq!(settings.smtp_port.get(), 2525);
     }
 
     #[test]

@@ -19,9 +19,8 @@ use tauri_plugin_dialog::{
 use tauri_plugin_updater::{Update, UpdaterExt};
 use tokio::sync::Notify;
 
-use crate::strings::{self, updater as text};
 use crate::updates::{Release, Report, UpdateItem, Updates};
-use crate::{codes, language, tray, window};
+use crate::{codes, language, strings, tray, window};
 
 /// How long a check may wait for GitHub before it fails.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
@@ -84,8 +83,8 @@ fn by_itself(automatic: bool) -> bool {
 pub fn check_now(app: &AppHandle) {
     if tauri::is_dev() {
         let lang = language::current();
-        dialog(app, text::development_build(lang))
-            .title(text::check_for_updates_title(lang))
+        dialog(app, strings::updater::development_build(lang))
+            .title(strings::updater::check_for_updates_title(lang))
             .show(|_| {});
         return;
     }
@@ -99,7 +98,7 @@ pub fn check_now(app: &AppHandle) {
 /// "Update to X.Y.Z…": asks the user to confirm, then installs `version`.
 pub fn offer(app: &AppHandle, version: &str) {
     let current = app.package_info().version.to_string();
-    let message = text::confirm(language::current(), version, &current);
+    let message = strings::updater::confirm(language::current(), version, &current);
     confirm_update(app, version, message);
 }
 
@@ -108,10 +107,10 @@ fn confirm_update(app: &AppHandle, version: &str, message: String) {
     let version = version.to_owned();
     let confirmed = app.clone();
     dialog(app, message)
-        .title(text::confirm_title(lang, &version))
+        .title(strings::updater::confirm_title(lang, &version))
         .buttons(MessageDialogButtons::OkCancelCustom(
-            text::update_button(lang).to_owned(),
-            text::later_button(lang).to_owned(),
+            strings::updater::update_button(lang).to_owned(),
+            strings::updater::later_button(lang).to_owned(),
         ))
         .show(move |update| {
             if update {
@@ -175,10 +174,13 @@ fn install(app: &AppHandle, version: &str) {
                 updates(&app).install_failed();
                 changed(&app);
                 let lang = language::current();
-                dialog(&app, text::install_failed(lang, &version, &reason))
-                    .title(text::install_failed_title(lang))
-                    .kind(MessageDialogKind::Error)
-                    .show(|_| {});
+                dialog(
+                    &app,
+                    strings::updater::install_failed(lang, &version, reason),
+                )
+                .title(strings::updater::install_failed_title(lang))
+                .kind(MessageDialogKind::Error)
+                .show(|_| {});
             }
         }
     });
@@ -202,17 +204,17 @@ fn tell(app: &AppHandle, report: Report) {
     let current = app.package_info().version.to_string();
     match report {
         Report::UpToDate => {
-            dialog(app, text::up_to_date(lang, &current))
-                .title(text::up_to_date_title(lang))
+            dialog(app, strings::updater::up_to_date(lang, &current))
+                .title(strings::updater::up_to_date_title(lang))
                 .show(|_| {});
         }
         Report::Available(version) => {
-            let message = text::available(lang, &version, &current);
+            let message = strings::updater::available(lang, &version, &current);
             confirm_update(app, &version, message);
         }
         Report::Failed(reason) => {
-            dialog(app, text::check_failed(lang, &reason))
-                .title(text::check_for_updates_title(lang))
+            dialog(app, strings::updater::check_failed(lang, reason))
+                .title(strings::updater::check_for_updates_title(lang))
                 .kind(MessageDialogKind::Error)
                 .show(|_| {});
         }
@@ -242,16 +244,18 @@ fn reason(error: tauri_plugin_updater::Error) -> String {
     use tauri_plugin_updater::Error;
     let lang = language::current();
     match error {
-        Error::Reqwest(error) if error.is_timeout() => text::timed_out(lang).to_owned(),
-        Error::Reqwest(error) if error.is_connect() => text::unreachable(lang).to_owned(),
-        Error::ReleaseNotFound => text::release_not_found(lang).to_owned(),
+        Error::Reqwest(error) if error.is_timeout() => strings::updater::timed_out(lang).to_owned(),
+        Error::Reqwest(error) if error.is_connect() => {
+            strings::updater::unreachable(lang).to_owned()
+        }
+        Error::ReleaseNotFound => strings::updater::release_not_found(lang).to_owned(),
         // Shown in backticks otherwise.
         Error::Network(message) => message,
         Error::Minisign(_)
         | Error::Base64(_)
         | Error::SignatureUtf8(_)
         | Error::SignedVersionMismatch { .. }
-        | Error::MissingSignedVersion => text::bad_signature(lang).to_owned(),
+        | Error::MissingSignedVersion => strings::updater::bad_signature(lang).to_owned(),
         // The sentence it goes into has its own full stop.
         error => error.to_string().trim_end_matches('.').to_owned(),
     }

@@ -10,8 +10,7 @@ use tauri::{State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::inbox::{Core, EmailRow};
-use crate::language;
-use crate::strings::detail as strings;
+use crate::{language, strings};
 
 /// One Email in full. Mirrors `EmailDetail` in `ui/src/inbox.ts`.
 #[derive(Serialize)]
@@ -94,7 +93,7 @@ pub async fn get_email(core: State<'_, Core>, id: i64) -> Result<EmailDetail, St
         .await
         .map_err(|error| error.to_string())?
         .map(EmailDetail::new)
-        .ok_or_else(|| strings::email_gone(language::current()).to_owned())
+        .ok_or_else(|| strings::detail::email_gone(language::current()).to_owned())
 }
 
 /// Asks where to save attachment `index` of Email `email_id`, then writes
@@ -111,7 +110,7 @@ pub async fn save_attachment(
         .attachment(EmailId(email_id), index)
         .await
         .map_err(|error| error.to_string())?
-        .ok_or_else(|| strings::attachment_gone(language::current()))?;
+        .ok_or_else(|| strings::detail::attachment_gone(language::current()))?;
     let (chosen, path) = tokio::sync::oneshot::channel();
     // The callback form: the blocking one would park a worker until the
     // user answers.
@@ -119,6 +118,7 @@ pub async fn save_attachment(
         .dialog()
         .file()
         .set_parent(&window)
+        .set_title(strings::detail::save_title(language::current()))
         .set_file_name(file_name(content.attachment.name.as_deref()))
         .save_file(move |path| {
             let _ = chosen.send(path);
@@ -130,7 +130,7 @@ pub async fn save_attachment(
     tauri::async_runtime::spawn_blocking(move || std::fs::write(path, content.bytes))
         .await
         .map_err(|error| error.to_string())?
-        .map_err(|error| strings::not_saved(language::current(), &error.to_string()))?;
+        .map_err(|error| strings::detail::not_saved(language::current(), error))?;
     Ok(true)
 }
 
@@ -150,7 +150,7 @@ fn file_name(name: Option<&str>) -> String {
         })
         .collect();
     if cleaned.trim().is_empty() {
-        strings::attachment_file_name(language::current()).to_owned()
+        strings::detail::attachment_file_name(language::current()).to_owned()
     } else {
         cleaned
     }

@@ -6,6 +6,8 @@
 //! The French ones use the French terms of `GLOSSARY.md`, and the French
 //! typography: a no-break space (`\u{a0}`) before `:`, `?` and `!`.
 
+use std::fmt::Display;
+
 use crate::language::Lang::{self, En, Fr};
 
 /// The title of the Settings window.
@@ -139,7 +141,7 @@ pub mod inbox {
     use super::*;
 
     /// Why the windows show no Email: the core could not start.
-    pub fn not_capturing(lang: Lang, error: &str) -> String {
+    pub fn not_capturing(lang: Lang, error: impl Display) -> String {
         match lang {
             En => format!("Sendbox could not start Capturing: {error}"),
             Fr => format!("Sendbox n'a pas pu commencer la capture\u{a0}: {error}"),
@@ -177,7 +179,7 @@ pub mod inbox {
         }
     }
 
-    pub fn not_cleared(lang: Lang, reason: &str) -> String {
+    pub fn not_cleared(lang: Lang, reason: impl Display) -> String {
         match lang {
             En => format!("The Inbox could not be cleared: {reason}"),
             Fr => format!("La boîte de réception n'a pas pu être vidée\u{a0}: {reason}"),
@@ -203,10 +205,19 @@ pub mod detail {
         }
     }
 
-    pub fn not_saved(lang: Lang, error: &str) -> String {
+    pub fn not_saved(lang: Lang, error: impl Display) -> String {
         match lang {
             En => format!("Could not save the attachment: {error}"),
             Fr => format!("La pièce jointe n'a pas pu être enregistrée\u{a0}: {error}"),
+        }
+    }
+
+    /// The title of the save dialog of an attachment. Its buttons are the
+    /// OS's own, in the system's language.
+    pub fn save_title(lang: Lang) -> &'static str {
+        match lang {
+            En => "Save the attachment",
+            Fr => "Enregistrer la pièce jointe",
         }
     }
 
@@ -223,7 +234,7 @@ pub mod detail {
 pub mod settings {
     use super::*;
 
-    pub fn not_saved(lang: Lang, error: &str) -> String {
+    pub fn not_saved(lang: Lang, error: impl Display) -> String {
         match lang {
             En => format!("Sendbox could not save its settings: {error}"),
             Fr => format!("Sendbox n'a pas pu enregistrer ses réglages\u{a0}: {error}"),
@@ -231,11 +242,7 @@ pub mod settings {
     }
 
     /// Turning launch at login on (`enabled`) or off failed.
-    #[cfg_attr(
-        not(target_os = "macos"),
-        allow(dead_code, reason = "the autostart plugin says why itself")
-    )]
-    pub fn launch_at_login_failed(lang: Lang, enabled: bool, error: &str) -> String {
+    pub fn launch_at_login_failed(lang: Lang, enabled: bool, error: impl Display) -> String {
         match (lang, enabled) {
             (En, true) => format!("Sendbox could not turn on launch at login: {error}"),
             (En, false) => format!("Sendbox could not turn off launch at login: {error}"),
@@ -248,11 +255,21 @@ pub mod settings {
         }
     }
 
+    /// Reading whether Sendbox launches at login failed; only the
+    /// autostart plugin can fail to tell.
+    #[cfg_attr(target_os = "macos", allow(dead_code, reason = "macOS always tells"))]
+    pub fn launch_at_login_unknown(lang: Lang, error: impl Display) -> String {
+        match lang {
+            En => format!("Sendbox could not tell whether it launches at login: {error}"),
+            Fr => format!("Sendbox n'a pas pu savoir s'il s'ouvre à la connexion\u{a0}: {error}"),
+        }
+    }
+
     #[cfg_attr(
         not(target_os = "macos"),
         allow(dead_code, reason = "only macOS had a launch agent")
     )]
-    pub fn legacy_agent_not_removed(lang: Lang, path: &str, error: &str) -> String {
+    pub fn legacy_agent_not_removed(lang: Lang, path: impl Display, error: impl Display) -> String {
         match lang {
             En => format!("Sendbox could not remove its old launch agent {path}: {error}"),
             Fr => format!(
@@ -356,7 +373,7 @@ pub mod updater {
         }
     }
 
-    pub fn check_failed(lang: Lang, reason: &str) -> String {
+    pub fn check_failed(lang: Lang, reason: impl Display) -> String {
         match lang {
             En => format!("Sendbox could not check for updates: {reason}."),
             Fr => format!("Sendbox n'a pas pu rechercher les mises à jour\u{a0}: {reason}."),
@@ -370,12 +387,12 @@ pub mod updater {
         }
     }
 
-    pub fn install_failed(lang: Lang, version: &str, reason: &str) -> String {
+    pub fn install_failed(lang: Lang, version: &str, reason: impl Display) -> String {
         match lang {
             En => format!("Sendbox could not update to {version}: {reason}. It goes on as it was."),
             Fr => format!(
                 "Sendbox n'a pas pu se mettre à jour vers la version {version}\u{a0}: \
-                 {reason}. Il continue comme avant."
+                 {reason}. Sendbox reste à sa version actuelle."
             ),
         }
     }

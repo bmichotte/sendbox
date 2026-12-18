@@ -15,8 +15,7 @@ use tauri_plugin_dialog::{
 use tokio::sync::broadcast::Receiver;
 use tokio::sync::oneshot;
 
-use crate::strings::{self, inbox as text};
-use crate::{core_events, language, tray, window};
+use crate::{core_events, language, strings, tray, window};
 
 /// Tells the UI to list the Inbox again.
 const INBOX_CHANGED: &str = "inbox-changed";
@@ -34,7 +33,7 @@ impl Core {
     pub fn handle(&self) -> Result<&CoreHandle, String> {
         match self {
             Core::Running(handle) => Ok(handle),
-            Core::Failed(error) => Err(text::not_capturing(language::current(), error)),
+            Core::Failed(error) => Err(strings::inbox::not_capturing(language::current(), error)),
         }
     }
 }
@@ -252,7 +251,7 @@ pub fn ask_to_clear_all(app: &AppHandle) {
             if let Err(reason) = cleared {
                 let lang = language::current();
                 app.dialog()
-                    .message(text::not_cleared(lang, &reason))
+                    .message(strings::inbox::not_cleared(lang, reason))
                     .kind(MessageDialogKind::Error)
                     .buttons(MessageDialogButtons::OkCustom(strings::ok(lang).to_owned()))
                     .show(|_| {});
@@ -265,11 +264,11 @@ pub fn ask_to_clear_all(app: &AppHandle) {
 fn clear_all_dialog(app: &AppHandle) -> MessageDialogBuilder<tauri::Wry> {
     let lang = language::current();
     app.dialog()
-        .message(text::clear_all_message(lang))
-        .title(text::clear_all_title(lang))
+        .message(strings::inbox::clear_all_message(lang))
+        .title(strings::inbox::clear_all_title(lang))
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::OkCancelCustom(
-            text::clear_all_button(lang).to_owned(),
-            text::cancel(lang).to_owned(),
+            strings::inbox::clear_all_button(lang).to_owned(),
+            strings::inbox::cancel(lang).to_owned(),
         ))
 }

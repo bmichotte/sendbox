@@ -11,13 +11,16 @@ import {
   type SenderTabKey,
   type Tabs,
 } from "./inbox";
-import { type Lang, Rich, useLanguage, useStrings } from "./language";
+import { Rich } from "./i18n/rich";
+import { type Lang, useLanguage, useStrings } from "./language";
 import { useListeners } from "./listeners";
 import { type Loaded, stopListening } from "./live";
 
 export function App() {
-  const t = useStrings().inbox;
-  const tabs = useLive(listTabs, "tabs");
+  const t = useStrings();
+  const lang = useLanguage();
+  // Loaded again in a new language, so that the reason the shell gives follows it.
+  const tabs = useLive(listTabs, `tabs ${lang}`);
   // null for "All".
   const [tab, setTab] = useState<SenderTabKey | null>(null);
   // A Sender tab whose last Email left the Inbox is gone: back to "All".
@@ -29,7 +32,7 @@ export function App() {
     setTab(null);
   }
   const [search, setSearch] = useState("");
-  const emails = useLive(() => listEmails(tab, search), JSON.stringify([tab, search]));
+  const emails = useLive(() => listEmails(tab, search), JSON.stringify([tab, search, lang]));
   const smtp = useListeners()?.smtp ?? null;
   const port = smtp?.state === "running" ? smtp.port : null;
   const [selected, setSelected] = useState<number | null>(null);
@@ -67,7 +70,7 @@ export function App() {
     <div className="flex h-screen flex-col bg-white text-sm text-neutral-900 dark:bg-neutral-900 dark:text-neutral-100">
       <header className="flex items-baseline justify-between gap-4 border-b border-neutral-200 px-4 py-3 dark:border-neutral-800">
         <h1 className="text-base font-semibold">
-          {t.title}
+          {t.inbox.title}
           {emails.status === "ready" && (
             <span className="ml-2 font-normal text-neutral-500 tabular-nums">
               {emails.value.length}
@@ -77,12 +80,12 @@ export function App() {
         <div className="flex items-baseline gap-4">
           {smtp?.state === "running" && (
             <p className="text-xs text-neutral-500">
-              <Rich text={t.smtpOn(`127.0.0.1:${smtp.port}`)} />
+              <Rich text={t.inbox.smtpOn(`127.0.0.1:${smtp.port}`)} />
             </p>
           )}
           {smtp?.state === "portInUse" && (
             <p role="alert" className="text-xs text-red-600 dark:text-red-400">
-              {t.smtpPortInUse(smtp.port)}
+              {t.inbox.smtpPortInUse(smtp.port)}
             </p>
           )}
           <button
@@ -91,7 +94,7 @@ export function App() {
             onClick={clearInbox}
             className="shrink-0 rounded border border-neutral-300 px-2 py-0.5 text-xs hover:bg-neutral-100 disabled:opacity-40 disabled:hover:bg-transparent dark:border-neutral-700 dark:hover:bg-neutral-800"
           >
-            {t.clearAll}
+            {t.inbox.clearAll}
           </button>
         </div>
       </header>
@@ -180,7 +183,7 @@ function TabButton({
   onClick: () => void;
   children: ReactNode;
 }) {
-  const t = useStrings().inbox;
+  const t = useStrings();
   return (
     <button
       type="button"
@@ -197,7 +200,7 @@ function TabButton({
       {unread > 0 && (
         <span className="rounded-full bg-neutral-200 px-1.5 text-xs font-semibold text-neutral-700 tabular-nums dark:bg-neutral-700 dark:text-neutral-200">
           <span aria-hidden="true">{unread}</span>
-          <span className="sr-only">{t.unreadCount(unread)}</span>
+          <span className="sr-only">{t.inbox.unreadCount(unread)}</span>
         </span>
       )}
     </button>
@@ -206,13 +209,13 @@ function TabButton({
 
 /** Narrows the current tab to the Emails whose sender, recipients or subject contain the search. */
 function SearchBar({ search, onChange }: { search: string; onChange: (search: string) => void }) {
-  const t = useStrings().inbox;
+  const t = useStrings();
   return (
     <div role="search" className="border-b border-neutral-200 px-4 py-2 dark:border-neutral-800">
       <input
         type="search"
-        aria-label={t.searchLabel}
-        placeholder={t.searchPlaceholder}
+        aria-label={t.inbox.searchLabel}
+        placeholder={t.inbox.searchPlaceholder}
         value={search}
         onChange={(event) => onChange(event.target.value)}
         className="w-full rounded border border-neutral-300 bg-transparent px-2 py-1 text-xs placeholder:text-neutral-400 dark:border-neutral-700"
@@ -237,20 +240,20 @@ function InboxBody({
   onOpen: (id: number) => void;
   onDelete: (id: number) => void;
 }) {
-  const t = useStrings().inbox;
+  const t = useStrings();
   switch (emails.status) {
     case "loading":
       return null;
     case "failed":
-      return <Notice title={t.notCapturing}>{emails.reason}</Notice>;
+      return <Notice title={t.inbox.notCapturing}>{emails.reason}</Notice>;
     case "ready":
       if (emails.value.length === 0 && !inboxIsEmpty) {
-        return <Notice title={t.noMatchTitle}>{t.noMatch}</Notice>;
+        return <Notice title={t.inbox.noMatchTitle}>{t.inbox.noMatch}</Notice>;
       }
       if (emails.value.length === 0) {
         return (
-          <Notice title={t.emptyTitle}>
-            <Rich text={t.empty(`127.0.0.1:${port ?? "…"}`)} />
+          <Notice title={t.inbox.emptyTitle}>
+            <Rich text={t.inbox.empty(`127.0.0.1:${port ?? "…"}`)} />
           </Notice>
         );
       }

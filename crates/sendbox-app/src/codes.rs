@@ -19,8 +19,7 @@ use tauri_plugin_notification::{ActionPerformed, NotificationExt};
 
 use crate::clipboard::{CodeClipboard, OsClipboard};
 use crate::inbox::Core;
-use crate::strings::codes as strings;
-use crate::{core_events, language, window};
+use crate::{core_events, language, strings, window};
 
 /// The clipboard and the Code Sendbox put on it, managed by the app.
 type SharedClipboard = Mutex<CodeClipboard<OsClipboard>>;
@@ -137,12 +136,12 @@ fn on_capture(app: &AppHandle, email: &EmailSummary) {
 /// was `copied`, in the language Sendbox speaks now.
 fn notify(app: &AppHandle, email: &EmailSummary, code: &str, copied: bool) {
     let lang = language::current();
-    let sender = email.sender().unwrap_or(strings::no_sender(lang));
+    let sender = email.sender().unwrap_or(strings::codes::no_sender(lang));
     let subject = email
         .subject
         .as_deref()
-        .unwrap_or(strings::no_subject(lang));
-    let body = strings::body(lang, sender, subject, copied);
+        .unwrap_or(strings::codes::no_subject(lang));
+    let body = strings::codes::body(lang, sender, subject, copied);
     // An error is no reason to stop: the user may have denied notifications
     // to Sendbox in the OS, and nothing else depends on this one.
     let _ = app

@@ -3,19 +3,28 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect } from "react";
 import { en, type Strings } from "./i18n/en";
-import type { RichText } from "./i18n/format";
 import { fr } from "./i18n/fr";
-import { stopListening } from "./live";
+import { useShellValue } from "./live";
+
+/**
+ * The languages Sendbox speaks, by code: each by its own name, whatever the language the windows
+ * speak, and its strings. A language more is an entry more here.
+ */
+const LANGUAGES = {
+  en: { name: "English", strings: en },
+  fr: { name: "Français", strings: fr },
+} satisfies Record<string, { name: string; strings: Strings }>;
 
 /** A language Sendbox speaks. Mirrors `Lang` in the shell. */
-export type Lang = "en" | "fr";
+export type Lang = keyof typeof LANGUAGES;
 
-const STRINGS: Record<Lang, Strings> = { en, fr };
-
-/** Each language by its own name, whatever the language the windows speak. */
-export const LANGUAGE_NAMES: Record<Lang, string> = { en: "English", fr: "Français" };
+/** Each language Sendbox speaks, by its own name. */
+export const LANGUAGE_NAMES = Object.entries(LANGUAGES).map(([lang, { name }]) => ({
+  lang: lang as Lang,
+  name,
+}));
 
 /** The language the windows speak now. */
 export function getLanguage(): Promise<Lang> {
@@ -30,36 +39,11 @@ export function onLanguageChanged(handler: (lang: Lang) => void): Promise<Unlist
 const LanguageContext = createContext<Lang>("en");
 
 /**
- * Renders `children` in the language the shell speaks, once known, and again in each new one. It
- * also gives the page that language, for screen readers.
+ * Renders `children` in the language the shell speaks, once known, and again in each new one;
+ * in English if the shell cannot say. It also gives the page that language, for screen readers.
  */
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [lang, setLang] = useState<Lang | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    let changes = 0;
-    const listening = onLanguageChanged((next) => {
-      changes++;
-      if (active) setLang(next);
-    });
-    // Asked once listening, so that no change slips in between; a change heard while asking is
-    // newer than the answer. Without an answer, English rather than nothing.
-    listening
-      .then(() => getLanguage())
-      .then(
-        (current) => {
-          if (active && changes === 0) setLang(current);
-        },
-        () => {
-          if (active && changes === 0) setLang("en");
-        },
-      );
-    return () => {
-      active = false;
-      stopListening(listening);
-    };
-  }, []);
+  const lang = useShellValue<Lang>(getLanguage, onLanguageChanged, "en");
 
   useEffect(() => {
     if (lang !== null) document.documentElement.lang = lang;
@@ -76,18 +60,5 @@ export function useLanguage(): Lang {
 
 /** The strings of the language the windows speak. */
 export function useStrings(): Strings {
-  return STRINGS[useLanguage()];
-}
-
-/** Shows `text`, its code parts in a monospace font. */
-export function Rich({ text }: { text: RichText }) {
-  return text.map((part, index) =>
-    typeof part === "string" ? (
-      part
-    ) : (
-      <code key={index} className="font-mono">
-        {part.code}
-      </code>
-    ),
-  );
+  return LANGUAGES[useLanguage()].strings;
 }

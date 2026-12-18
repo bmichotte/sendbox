@@ -2,7 +2,8 @@
 // Strings with values are functions; the shell's own strings are in
 // crates/sendbox-app/src/strings.rs.
 
-import { code, plural, type RichText } from "./format";
+import { fileSize, plural } from "./format";
+import { code, type RichText } from "./rich";
 
 export const en = {
   email: {
@@ -54,8 +55,7 @@ export const en = {
       plural("en", count, { one: "Attachment", other: "Attachments" }),
     noName: "(no name)",
     save: "Save…",
-    sizeUnits: ["B", "KB", "MB", "GB"],
-    size: (amount: string, unit: string) => `${amount} ${unit}`,
+    size: (bytes: number) => fileSize("en", bytes, ["B", "KB", "MB", "GB"]),
   },
   settings: {
     apply: "Apply",

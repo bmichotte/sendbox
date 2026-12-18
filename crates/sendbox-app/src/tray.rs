@@ -12,10 +12,8 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager};
 
-use crate::language::{self, Lang};
-use crate::strings::tray as strings;
 use crate::updates::{self, CheckItem, UpdateItem};
-use crate::{badge, inbox, updater, window};
+use crate::{badge, inbox, language, strings, updater, window};
 
 const TRAY: &str = "main";
 
@@ -89,7 +87,7 @@ fn menu(app: &AppHandle, state: &TrayState) -> tauri::Result<Menu<tauri::Wry>> {
         menu.append(&MenuItem::with_id(
             app,
             id,
-            strings::port_in_use(lang, *port),
+            strings::tray::port_in_use(lang, *port),
             false,
             None::<&str>,
         )?)?;
@@ -100,7 +98,7 @@ fn menu(app: &AppHandle, state: &TrayState) -> tauri::Result<Menu<tauri::Wry>> {
             UpdateItem::Available(version) => MenuItem::with_id(
                 app,
                 format!("{UPDATE_TO}{version}"),
-                strings::update_to(lang, version),
+                strings::tray::update_to(lang, version),
                 true,
                 None::<&str>,
             )?,
@@ -108,7 +106,7 @@ fn menu(app: &AppHandle, state: &TrayState) -> tauri::Result<Menu<tauri::Wry>> {
             UpdateItem::Installing(version) => MenuItem::with_id(
                 app,
                 "updating",
-                strings::updating_to(lang, version),
+                strings::tray::updating_to(lang, version),
                 false,
                 None::<&str>,
             )?,
@@ -119,19 +117,19 @@ fn menu(app: &AppHandle, state: &TrayState) -> tauri::Result<Menu<tauri::Wry>> {
         menu.append(&PredefinedMenuItem::separator(app)?)?;
     }
     let (check, can_check) = match state.updates.check {
-        CheckItem::Ready => (strings::check_for_updates(lang), true),
-        CheckItem::Checking => (strings::checking_for_updates(lang), false),
-        CheckItem::Unavailable => (strings::check_for_updates(lang), false),
+        CheckItem::Ready => (strings::tray::check_for_updates(lang), true),
+        CheckItem::Checking => (strings::tray::checking_for_updates(lang), false),
+        CheckItem::Unavailable => (strings::tray::check_for_updates(lang), false),
     };
     let item = |id, text, enabled| MenuItem::with_id(app, id, text, enabled, None::<&str>);
     menu.append_items(&[
-        &item(OPEN, strings::open(lang), true)?,
+        &item(OPEN, strings::tray::open(lang), true)?,
         // The ellipsis says a confirmation comes first.
-        &item(CLEAR_ALL, strings::clear_all(lang), true)?,
-        &item(SETTINGS, strings::settings(lang), true)?,
+        &item(CLEAR_ALL, strings::tray::clear_all(lang), true)?,
+        &item(SETTINGS, strings::tray::settings(lang), true)?,
         &item(CHECK_FOR_UPDATES, check, can_check)?,
         &PredefinedMenuItem::separator(app)?,
-        &item(QUIT, strings::quit(lang), true)?,
+        &item(QUIT, strings::tray::quit(lang), true)?,
     ])?;
     Ok(menu)
 }
@@ -166,7 +164,7 @@ pub fn show_ports_in_use(app: &AppHandle, ports: Vec<u16>) {
             }
             // `set_icon` would drop the template flag.
             tray.set_icon_with_as_template(Some(icon), true)?;
-            tray.set_tooltip(Some(tooltip(language::current(), state)))?;
+            tray.set_tooltip(Some(tooltip(state)))?;
         }
         #[cfg(not(target_os = "macos"))]
         show_on_icon(tray, state)?;
@@ -191,7 +189,7 @@ pub fn show_updates(
 pub fn show_language(app: &AppHandle) {
     update(app, |app, tray, state| {
         tray.set_menu(Some(menu(app, state)?))?;
-        tray.set_tooltip(Some(tooltip(language::current(), state)))
+        tray.set_tooltip(Some(tooltip(state)))
     });
 }
 
@@ -232,21 +230,23 @@ fn show_on_icon(tray: &TrayIcon, state: &TrayState) -> tauri::Result<()> {
         app_icon()
     };
     tray.set_icon(Some(icon))?;
-    tray.set_tooltip(Some(tooltip(language::current(), state)))
+    tray.set_tooltip(Some(tooltip(state)))
 }
 
 /// The ports in use, then (on Windows, which has no tray title) the Unread
-/// count; just "Sendbox" when there is neither.
-fn tooltip(lang: Lang, state: &TrayState) -> String {
+/// count, in the language Sendbox speaks now; just "Sendbox" when there is
+/// neither.
+fn tooltip(state: &TrayState) -> String {
+    let lang = language::current();
     #[cfg_attr(target_os = "macos", allow(unused_mut))]
     let mut lines: Vec<String> = state
         .ports_in_use
         .iter()
-        .map(|port| strings::port_in_use(lang, *port))
+        .map(|port| strings::tray::port_in_use(lang, *port))
         .collect();
     #[cfg(not(target_os = "macos"))]
     if state.unread > 0 {
-        lines.push(strings::unread(lang, state.unread));
+        lines.push(strings::tray::unread(lang, state.unread));
     }
     if lines.is_empty() {
         "Sendbox".to_owned()

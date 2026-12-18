@@ -1,5 +1,4 @@
 import { type ReactNode, useEffect, useState } from "react";
-import type { Strings } from "./i18n/en";
 import { type Attachment, type EmailDetail, getEmail, saveAttachment } from "./inbox";
 import { useLanguage, useStrings } from "./language";
 import type { Loaded } from "./live";
@@ -79,7 +78,7 @@ export function EmailDetailPane({ id, onClose }: { id: number; onClose: () => vo
 }
 
 function Pane({ onClose, children }: { onClose: () => void; children: ReactNode }) {
-  const t = useStrings().detail;
+  const t = useStrings();
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col">
       {/* On narrow windows the detail replaces the list: this goes back to it. */}
@@ -88,7 +87,7 @@ function Pane({ onClose, children }: { onClose: () => void; children: ReactNode 
         onClick={onClose}
         className="border-b border-neutral-200 px-4 py-2 text-left text-xs text-neutral-500 hover:text-neutral-900 md:hidden dark:border-neutral-800 dark:hover:text-neutral-100"
       >
-        {t.back}
+        {t.detail.back}
       </button>
       {children}
     </section>
@@ -105,18 +104,18 @@ function AddressLine({ label, children }: { label: string; children: ReactNode }
 }
 
 function TabBody({ tab, email }: { tab: Tab; email: EmailDetail }) {
-  const t = useStrings().detail;
+  const t = useStrings();
   switch (tab) {
     case "html":
       if (email.html === null) {
-        return <Missing>{t.noHtml}</Missing>;
+        return <Missing>{t.detail.noHtml}</Missing>;
       }
       return (
         // No allow-scripts: the Email's scripts never run, and the frame is cut off from the
         // app. Its inline images are already embedded as data: URIs by the core; remote images,
         // stylesheets and fonts load as recipients would see them (the app's CSP allows them).
         <iframe
-          title={t.htmlFrameTitle}
+          title={t.detail.htmlFrameTitle}
           sandbox=""
           srcDoc={email.html}
           referrerPolicy="no-referrer"
@@ -125,7 +124,7 @@ function TabBody({ tab, email }: { tab: Tab; email: EmailDetail }) {
       );
     case "text":
       if (email.text === null) {
-        return <Missing>{t.noText}</Missing>;
+        return <Missing>{t.detail.noText}</Missing>;
       }
       return <pre className="p-4 font-sans whitespace-pre-wrap break-words">{email.text}</pre>;
     case "headers":
@@ -138,15 +137,15 @@ function TabBody({ tab, email }: { tab: Tab; email: EmailDetail }) {
 }
 
 function Headers({ email }: { email: EmailDetail }) {
-  const t = useStrings().detail;
+  const t = useStrings();
   const envelope = [
-    { name: t.envelopeSender, value: email.envelopeSender ?? t.nullSender },
-    { name: t.envelopeRecipients, value: email.envelopeRecipients.join(", ") },
+    { name: t.detail.envelopeSender, value: email.envelopeSender ?? t.detail.nullSender },
+    { name: t.detail.envelopeRecipients, value: email.envelopeRecipients.join(", ") },
   ];
   return (
     <div className="space-y-4 p-4 text-xs">
-      <HeaderList title={t.smtpEnvelope} headers={envelope} />
-      <HeaderList title={t.headers} headers={email.headers} />
+      <HeaderList title={t.detail.smtpEnvelope} headers={envelope} />
+      <HeaderList title={t.detail.headers} headers={email.headers} />
     </div>
   );
 }
@@ -170,8 +169,7 @@ function HeaderList({ title, headers }: { title: string; headers: { name: string
 }
 
 function Attachments({ emailId, attachments }: { emailId: number; attachments: Attachment[] }) {
-  const t = useStrings().detail;
-  const lang = useLanguage();
+  const t = useStrings();
   const [error, setError] = useState<string | null>(null);
 
   const save = (index: number) => {
@@ -182,25 +180,25 @@ function Attachments({ emailId, attachments }: { emailId: number; attachments: A
   return (
     <div className="max-h-40 shrink-0 overflow-y-auto border-t border-neutral-200 px-4 py-2 dark:border-neutral-800">
       <h3 className="mb-1 text-xs font-medium text-neutral-500">
-        {t.attachments(attachments.length)}{" "}
+        {t.detail.attachments(attachments.length)}{" "}
         <span className="tabular-nums">{attachments.length}</span>
       </h3>
       <ul className="space-y-1">
         {attachments.map((attachment, index) => (
           <li key={index} className="flex items-center gap-3 text-xs">
             <span className="min-w-0 flex-1 truncate" title={attachment.name ?? undefined}>
-              {attachment.name ?? <span className="text-neutral-500 italic">{t.noName}</span>}
+              {attachment.name ?? <span className="text-neutral-500 italic">{t.detail.noName}</span>}
             </span>
             <span className="shrink-0 text-neutral-500">{attachment.contentType}</span>
             <span className="w-16 shrink-0 text-right text-neutral-500 tabular-nums">
-              {formatSize(attachment.size, lang, t)}
+              {t.detail.size(attachment.size)}
             </span>
             <button
               type="button"
               onClick={() => save(index)}
               className="shrink-0 rounded border border-neutral-300 px-2 py-0.5 hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
             >
-              {t.save}
+              {t.detail.save}
             </button>
           </li>
         ))}
@@ -231,21 +229,4 @@ function useEmailDetail(id: number): Loaded<EmailDetail> {
   }, [id]);
 
   return detail;
-}
-
-/** Bytes as people read them in `lang`: 512 B, 3.4 KB, 1.2 MB; 512 o, 3,4 Ko, 1,2 Mo. */
-function formatSize(bytes: number, lang: string, t: Strings["detail"]): string {
-  let size = bytes;
-  let unit = 0;
-  while (size >= 1024 && unit < t.sizeUnits.length - 1) {
-    size /= 1024;
-    unit += 1;
-  }
-  // Whole bytes; one decimal below 10 of the larger units.
-  const decimals = unit > 0 && size < 10 ? 1 : 0;
-  const amount = size.toLocaleString(lang, {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  });
-  return t.size(amount, t.sizeUnits[unit]);
 }

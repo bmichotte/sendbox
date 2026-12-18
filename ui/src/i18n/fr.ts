@@ -3,7 +3,8 @@
 // (\u00a0) before ":", "?" and "!", inside « », and between a number and its unit.
 
 import type { en } from "./en";
-import { code, plural, type RichText } from "./format";
+import { fileSize, plural } from "./format";
+import { code, type RichText } from "./rich";
 
 export const fr = {
   email: {
@@ -26,7 +27,7 @@ export const fr = {
     notCapturing: "Capture impossible",
     noMatchTitle: "Aucun e-mail correspondant",
     noMatch: "Aucun e-mail de cet onglet ne correspond à la recherche.",
-    emptyTitle: "Pas encore d'e-mail",
+    emptyTitle: "Aucun e-mail pour l'instant",
     empty: (address: string): RichText => [
       "Dirigez le transport SMTP de votre application vers ",
       code(address),
@@ -55,8 +56,7 @@ export const fr = {
       plural("fr", count, { one: "Pièce jointe", other: "Pièces jointes" }),
     noName: "(sans nom)",
     save: "Enregistrer…",
-    sizeUnits: ["o", "Ko", "Mo", "Go"],
-    size: (amount: string, unit: string) => `${amount}\u00a0${unit}`,
+    size: (bytes: number) => fileSize("fr", bytes, ["o", "Ko", "Mo", "Go"]),
   },
   settings: {
     apply: "Appliquer",
@@ -66,7 +66,7 @@ export const fr = {
       label: "Langue",
       system: "Système",
       description:
-        "Système\u00a0: la langue de macOS ou de Windows si Sendbox la parle, sinon l'anglais.",
+        "Système\u00a0: la langue de macOS ou de Windows si Sendbox est disponible dans cette langue, sinon l'anglais.",
     },
     smtpPort: {
       label: "Port SMTP",
@@ -84,21 +84,21 @@ export const fr = {
       label: "Limite de conservation",
       unit: (count: number) => plural("fr", count, { one: "e-mail", other: "e-mails" }),
       description:
-        "La boîte de réception garde au plus ce nombre d'e-mails\u00a0: au-delà, les plus anciens sont supprimés, lus ou non. L'abaisser les supprime aussitôt.",
+        "La boîte de réception garde au plus ce nombre d'e-mails\u00a0: au-delà, les plus anciens sont supprimés, lus ou non. Si vous l'abaissez, les e-mails en trop sont supprimés aussitôt.",
     },
     mcpMarksRead: {
-      label: "Les lectures MCP marquent les e-mails comme lus",
+      label: "Marquer comme lus les e-mails lus via MCP",
       description: "Un e-mail qu'un agent lit via MCP n'est plus marqué non lu.",
     },
     notifyCodes: {
       label: "Notifier quand un e-mail contient un code",
       description:
-        "Une notification système affiche le code (un code de vérification, par exemple) avec l'expéditeur et l'objet de l'e-mail. Un clic dessus à son apparition ouvre l'e-mail. Les e-mails sans code ne donnent lieu à aucune notification.",
+        "Une notification système affiche le code (un code de vérification, par exemple) avec l'expéditeur et l'objet de l'e-mail. Cliquer dessus quand elle s'affiche ouvre l'e-mail. Les e-mails sans code ne donnent lieu à aucune notification.",
     },
     copyCodes: {
       label: "Copier les codes dans le presse-papiers",
       description:
-        "Chaque code est placé dans le presse-papiers, prêt à être collé, à la place de ce que vous aviez copié. Au bout de 90\u00a0secondes, ou quand Sendbox se ferme, il en est retiré\u00a0: le texte que vous aviez copié revient, ou le presse-papiers est vidé s'il contenait autre chose ou un mot de passe. Si vous avez copié autre chose entre-temps, cela reste.",
+        "Chaque code est placé dans le presse-papiers, prêt à être collé, à la place de ce que vous aviez copié. Au bout de 90\u00a0secondes, ou quand Sendbox se ferme, il en est retiré\u00a0: le texte que vous aviez copié revient, ou le presse-papiers est vidé s'il contenait autre chose ou un mot de passe. Si vous avez copié autre chose entre-temps, ce contenu est conservé.",
     },
     checkForUpdates: {
       label: "Rechercher les mises à jour automatiquement",
